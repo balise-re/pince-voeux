@@ -969,7 +969,8 @@
 
     return {
       reset() {
-        frame = { ...home, x: position };
+        position = home.x;
+        frame = { ...home };
         draw();
       },
       move(delta) {
@@ -980,6 +981,7 @@
       play(target, { reducedMotion, onCatch, onOpen }) {
         const startX = position;
         if (reducedMotion || !ctx || !cabinetCtx) {
+          position = home.x;
           frame = frameAt(timeline.revealed, target, startX);
           draw();
           return Promise.resolve();
@@ -999,6 +1001,7 @@
             if (time < timeline.revealed) {
               requestAnimationFrame(tick);
             } else {
+              position = home.x;
               resolve();
             }
           }
