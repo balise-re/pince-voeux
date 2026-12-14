@@ -70,7 +70,8 @@
   const height = 574;
   const home = { x: 261, y: 189, open: .86, target: -1, held: false, split: 0 };
   const window = { x: 85, y: 133, width: 351, height: 282, radius: 17 };
-  const chrome = ['#34364f', '#f5bedc', '#d2f6d2', '#91e7ec', '#c4aff8', '#55536e'];
+  const chrome = ['#28233a', '#a2abe1', '#d27fad', '#ce9262', '#6495c4', '#4d8f79', '#a388e8', '#2a243d'];
+  const prismTrim = ['#342b47', '#a2abe1', '#d27fad', '#e4b69f', '#b5a851', '#4f947e', '#6495c4', '#9870db', '#dd99c4', '#2e2640'];
 
   const colors = {
     pink: ['#fff8ff', '#efbadc', '#ae83c6', '#554e81'],
@@ -153,10 +154,43 @@
     ctx.fill();
   }
 
-  function screw(ctx, x, y, color = '#bdd8fb') {
-    ellipse(ctx, x, y, 3, 3, '#213b5e');
-    ellipse(ctx, x, y - .5, 2, 2, color);
-    line(ctx, x - 1.1, y + .5, x + 1.1, y - .8, '#3d597e', .75);
+  let metalGrainCanvas = null;
+
+  function getMetalGrain(ctx) {
+    if (!metalGrainCanvas) {
+      const tile = document.createElement('canvas');
+      tile.width = 64;
+      tile.height = 64;
+      const gCtx = tile.getContext('2d');
+      if (gCtx) {
+        try {
+          const img = gCtx.createImageData(64, 64);
+          const data = img.data;
+          let seed = 133791;
+          for (let i = 0; i < data.length; i += 4) {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            const v = (seed >>> 24) & 255;
+            const bright = v > 128;
+            data[i] = bright ? 255 : 18;
+            data[i + 1] = bright ? 248 : 14;
+            data[i + 2] = bright ? 255 : 30;
+            data[i + 3] = Math.round((Math.abs(v - 128) / 128) * 18);
+          }
+          gCtx.putImageData(img, 0, 0);
+          metalGrainCanvas = tile;
+        } catch {
+          return null;
+        }
+      }
+    }
+    return metalGrainCanvas ? ctx.createPattern(metalGrainCanvas, 'repeat') : null;
+  }
+
+  function screw(ctx, x, y) {
+    ellipse(ctx, x, y, 3.6, 3.6, '#100e1b');
+    ellipse(ctx, x, y, 2.7, 2.7, linear(ctx, x - 2.5, y - 2.5, x + 2.5, y + 2.5, ['#e4cce8', '#9894c2', '#4c4666']));
+    ellipse(ctx, x, y, 1.45, 1.45, '#191628');
+    ellipse(ctx, x - .7, y - .8, .7, .55, '#fff6fc9e');
   }
 
   function insideGlass(ctx) {
@@ -166,16 +200,24 @@
   }
 
   function paintCabinet(ctx) {
+    const grain = getMetalGrain(ctx);
+
     ctx.save();
     ctx.translate(267, 539);
     ctx.scale(1, .17);
-    ellipse(ctx, 0, 0, 247, 247, radial(ctx, 0, 0, 247, ['#08111dda', '#0a1421b3', '#0b172600']));
+    ellipse(ctx, 0, 0, 247, 247, radial(ctx, 0, 0, 247, ['#080712e6', '#100d20b8', '#100d2000']));
     ctx.restore();
 
-    box(ctx, 77, 503, 47, 42, 8, '#152b47', '#32537f');
-    box(ctx, 397, 500, 48, 44, 8, '#152b47', '#32537f');
-    box(ctx, 452, 479, 34, 43, 8, '#142843', '#29466c');
+    // Pieds usinés en titane anodisé sombre.
+    const footFill = (x, w) => linear(ctx, x, 480, x + w, 545, ['#161423', '#362e4b', '#221f33', '#110f1b']);
+    box(ctx, 77, 503, 47, 42, 8, footFill(77, 47), '#4d466b', 1.1);
+    box(ctx, 397, 500, 48, 44, 8, footFill(397, 48), '#4d466b', 1.1);
+    box(ctx, 452, 479, 34, 43, 8, footFill(452, 34), '#403959', 1.1);
+    line(ctx, 84, 537, 118, 537, '#d27fad44', 1);
+    line(ctx, 404, 536, 438, 536, '#8ac6d844', 1);
 
+    // Flanc 3D droit et toit en métal irisé anodisé.
+    ctx.save();
     ctx.beginPath();
     ctx.moveTo(83, 49);
     ctx.lineTo(111, 32);
@@ -187,27 +229,66 @@
     ctx.lineTo(436, 530);
     ctx.lineTo(415, 66);
     ctx.closePath();
-    ctx.fillStyle = linear(ctx, 440, 26, 492, 490, ['#d4c8ed', '#7776aa', '#4b4d7f', '#292b43']);
+    ctx.fillStyle = linear(ctx, 432, 24, 498, 508, ['#282339', '#a2abe1', '#d27fad', '#ce8f60', '#4f887d', '#5e70be', '#372c4d', '#181625']);
     ctx.fill();
-    ctx.strokeStyle = '#9bc4f9';
-    ctx.lineWidth = 1.4;
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = linear(ctx, 108, 26, 462, 44, ['#1b182a', '#4f466f', '#a2abe15e', '#d27fad4e', '#4d4169']);
+    ctx.fillRect(80, 24, 390, 26);
+    ctx.fillStyle = linear(ctx, 446, 0, 496, 0, ['#12101eb0', '#ffffff24', '#d27fad20', '#0c0b16a6']);
+    ctx.fillRect(430, 24, 70, 510);
+    if (grain) {
+      ctx.fillStyle = grain;
+      ctx.fillRect(80, 24, 420, 510);
+    }
+    ctx.restore();
+    ctx.strokeStyle = '#141120';
+    ctx.lineWidth = 1.6;
     ctx.stroke();
-    line(ctx, 122, 34, 459, 34, '#c8defbac', 1.5);
-    line(ctx, 487, 63, 487, 477, '#0713227a', 1.5);
-    line(ctx, 490, 65, 490, 475, '#95b8e64a', 1);
-    star(ctx, 475, 230, 15, '#a8caf7b0');
-    star(ctx, 476, 252, 5, '#afe7f9cf');
+    ctx.restore();
+    line(ctx, 122, 33, 459, 33, linear(ctx, 122, 33, 459, 33, ['#e6c7ea9a', '#f0d8b290', '#96dcd490', '#b7a6f280']), 1.6);
+    line(ctx, 486, 62, 486, 478, '#0c0a1699', 1.6);
+    line(ctx, 489, 64, 489, 476, '#e6cef554', 1);
+    star(ctx, 475, 228, 12, '#f7e5f896');
+    star(ctx, 476, 247, 4.2, '#b9ece6b8');
 
-    box(ctx, 63, 43, 397, 489, 26,
-      linear(ctx, 68, 51, 446, 536, ['#f5c5e2', '#a8e7e4', '#8182c3', '#d0b8d7', '#4d536e']), '#aacdfa', 2);
+    // Cadre extérieur en chrome irisé (spectre de la pince photo).
+    ctx.save();
+    box(ctx, 63, 43, 397, 489, 26, linear(ctx, 64, 52, 458, 524, prismTrim), '#141120', 2);
+    ctx.beginPath();
+    ctx.roundRect(64, 44, 395, 487, 25);
+    ctx.clip();
+    ctx.fillStyle = linear(ctx, 63, 43, 460, 43, ['#17142466', '#ffffff2c', '#1c182c26', '#ffffff28', '#14112272']);
+    ctx.fillRect(63, 43, 397, 489);
+    if (grain) {
+      ctx.fillStyle = grain;
+      ctx.fillRect(63, 43, 397, 489);
+    }
+    ctx.restore();
+    line(ctx, 88, 46.5, 434, 46.5, '#fff4fa94', 1.4);
+
+    // Corps principal en titane brossé sombre avec reflets irisés.
+    ctx.save();
     box(ctx, 70, 50, 383, 474, 20,
-      linear(ctx, 76, 80, 450, 490, ['#4d4c75', '#31324a', '#55506f']), '#3664a1', 1.4);
-    line(ctx, 82, 56, 440, 56, '#c8defb86', 2);
-    line(ctx, 89, 522, 436, 522, '#1f3c62');
+      linear(ctx, 72, 60, 452, 514, ['#2b253d', '#191727', '#2f2744', '#1d1c30', '#161423']), '#0f0d19', 1.6);
+    ctx.beginPath();
+    ctx.roundRect(71, 51, 381, 472, 19);
+    ctx.clip();
+    ctx.fillStyle = linear(ctx, 70, 50, 453, 50, ['#0e0c1855', '#d27fad16', '#6cc3df18', '#b5a85112', '#9870db1a', '#0e0c1866']);
+    ctx.fillRect(70, 50, 383, 474);
+    if (grain) {
+      ctx.fillStyle = grain;
+      ctx.fillRect(70, 50, 383, 474);
+    }
+    ctx.restore();
+    line(ctx, 84, 55.5, 438, 55.5, linear(ctx, 84, 55.5, 438, 55.5, ['#e4b6df66', '#b7ece466', '#c1b5f566']), 1.6);
+    line(ctx, 89, 521.5, 436, 521.5, '#0b0a14cc', 1.4);
 
-    box(ctx, 85, 64, 352, 51, 12, '#1d3d67', '#99c3f9', 1.25);
+    // Fronton 2027 à bordure usinée irisée et fond obsidienne.
+    box(ctx, 85, 64, 352, 51, 12,
+      linear(ctx, 85, 64, 437, 115, ['#2e2740', '#9f88c9', '#d27fad', '#c9986a', '#5f9a94', '#7e76c4', '#262138']), '#12101d', 1.4);
     box(ctx, 89, 68, 344, 43, 9,
-      linear(ctx, 89, 68, 433, 112, ['#122641', '#1d3d68', '#17283e']), '#0e1f35', 1.25);
+      linear(ctx, 89, 68, 433, 112, ['#100f1c', '#1f1b35', '#131222']), '#0c0b15', 1.3);
 
     ctx.save();
     ctx.beginPath();
@@ -215,7 +296,7 @@
     ctx.clip();
     for (let x = 97; x < 432; x += 5) {
       for (let y = 73; y < 111; y += 5) {
-        ellipse(ctx, x, y, .65, .65, '#9fbee74b');
+        ellipse(ctx, x, y, .65, .65, '#c7c0f228');
       }
     }
     ctx.restore();
@@ -223,43 +304,81 @@
     ctx.font = '900 37px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = linear(ctx, 210, 74, 306, 105, ['#f3bfdc','#c3f4ed','#fff0cc']);
-    ctx.shadowColor = '#fdeb1960';
-    ctx.shadowBlur = 12;
+    ctx.fillStyle = linear(ctx, 206, 74, 312, 106, ['#fae0ee', '#e4b69f', '#b5f0e2', '#c0b2fa', '#e5a4d0']);
+    ctx.shadowColor = '#d27fad66';
+    ctx.shadowBlur = 13;
     ctx.fillText('2027', 259, 90);
     ctx.shadowBlur = 0;
-    star(ctx, 169, 90, 8, '#b9d5fa');
-    star(ctx, 352, 90, 8, '#b9d5fa');
-    star(ctx, 147, 90, 3.5, '#fef7a6');
-    star(ctx, 373, 90, 3.5, '#fef7a6');
+    star(ctx, 169, 90, 7.5, '#e8c4f4');
+    star(ctx, 352, 90, 7.5, '#b6eee5');
+    star(ctx, 147, 90, 3.2, '#f5d99d');
+    star(ctx, 373, 90, 3.2, '#f5d99d');
 
+    // Collerette biseautée de la vitrine en chrome irisé.
+    ctx.save();
     box(ctx, 75, 120, 372, 305, 24,
-      linear(ctx, 75, 120, 423, 425, ['#f1c8de', '#a3e6e9', '#484b73', '#c2b9ec']), '#244f87', 1.4);
-    box(ctx, 80, 126, 361, 294, 21, '#15273f', '#739cd1', 1.2);
+      linear(ctx, 75, 120, 447, 425, ['#2a243d', '#dd99c4', '#e4b69f', '#5ea18e', '#6984d2', '#a388e8', '#2a243d']), '#12101e', 1.6);
+    if (grain) {
+      ctx.beginPath();
+      ctx.roundRect(76, 121, 370, 303, 23);
+      ctx.clip();
+      ctx.fillStyle = grain;
+      ctx.fillRect(75, 120, 372, 305);
+    }
+    ctx.restore();
+    box(ctx, 80, 126, 361, 294, 21, '#12101e', '#9e96c970', 1.15);
     box(ctx, window.x, window.y, window.width, window.height, window.radius,
-      linear(ctx, 95, 140, 400, 418, ['#181a2b', '#30355a', '#54529a']));
+      linear(ctx, 95, 136, 415, 418, ['#11101d', '#1c1a33', '#2e264f']));
 
+    // Intérieur de la vitrine : ambiance studio sombre et reflets prismatiques.
     ctx.save();
     insideGlass(ctx);
-    ellipse(ctx, 276, 291, 195, 160, radial(ctx, 276, 293, 221, ['#86afe584', '#7fa9df4a', '#4579bd00']));
+    ellipse(ctx, 192, 235, 165, 130, radial(ctx, 192, 235, 165, ['#d27fad28', '#9870db14', '#9870db00']));
+    ellipse(ctx, 326, 296, 195, 155, radial(ctx, 326, 296, 200, ['#6cc3df34', '#6495c41a', '#6495c400']));
     for (let y = 170; y < 356; y += 26) {
-      line(ctx, 89, y, 435, y, '#b9d5fa20');
+      line(ctx, 89, y, 435, y, '#c8c4f416');
     }
     for (let x = 103; x < 435; x += 27) {
-      line(ctx, x, 146, x, 360, '#b9d5fa1e');
+      line(ctx, x, 146, x, 360, '#c8c4f414');
     }
-    box(ctx, 83, 349, 357, 69, 5, linear(ctx, 82, 350, 82, 417, ['#2f517d', '#16283f', '#1d314c']));
+
+    // Plancher métallique sombre à légers reflets irisés.
+    box(ctx, 83, 349, 357, 69, 5, linear(ctx, 82, 350, 82, 417, ['#28233e', '#151324', '#1d1930']));
+    line(ctx, 85, 350, 436, 350, linear(ctx, 85, 350, 436, 350, ['#d27fad38', '#98d8dc38', '#a388e838']), 1);
     for (let x = 94; x < 443; x += 26) {
-      line(ctx, x, 353, 260 + (x - 260) * 1.45, 416, '#8eb2e126');
+      line(ctx, x, 353, 260 + (x - 260) * 1.45, 416, '#c6bce81a');
     }
-    line(ctx, 87, 390, 433, 390, '#8eb2e130');
-    line(ctx, 87, 405, 433, 405, '#8eb2e126');
-    box(ctx, 100, 146, 320, 13, 5, linear(ctx, 100, 146, 100, 160, ['#b0cdf2', '#5c7eaa', '#1d314a']), '#112034', 1);
-    line(ctx, 105, 150, 415, 150, '#d9e9fd70', 1.2);
+    line(ctx, 87, 390, 433, 390, '#d29bd01e');
+    line(ctx, 87, 405, 433, 405, '#8cd4de1c');
+
+    // Rail cylindrique en titane irisé + supports latéraux.
+    box(ctx, 100, 146, 320, 13, 5,
+      linear(ctx, 100, 146, 100, 159, ['#1a1728', '#ebe4fa', '#b797dc', '#58628a', '#c9906690', '#13111f']), '#0e0c18', 1);
+    box(ctx, 100, 146, 320, 13, 5,
+      linear(ctx, 100, 152, 420, 152, ['#a2abe130', '#d27fad38', '#e4b69f30', '#58a89a38', '#9870db38', '#d27fad28']));
+    line(ctx, 105, 149.2, 415, 149.2, '#fff5fca8', 1.15);
+    box(ctx, 97, 143, 9, 19, 3, linear(ctx, 97, 143, 106, 162, ['#3d3557', '#1a1729']), '#0d0c16', 1);
+    box(ctx, 414, 143, 9, 19, 3, linear(ctx, 414, 143, 423, 162, ['#3d3557', '#1a1729']), '#0d0c16', 1);
     ctx.restore();
 
-    box(ctx, 79, 438, 365, 73, 15, linear(ctx, 83, 438, 437, 511, ['#5d587d', '#a6adc9', '#39394d']), '#7ea5d7');
-    line(ctx, 91, 443, 426, 443, '#95bef3a5');
+    // Pupitre de commande inférieur en titane brossé irisé.
+    ctx.save();
+    box(ctx, 79, 438, 365, 73, 15,
+      linear(ctx, 80, 438, 444, 511, ['#272238', '#4c4168', '#7d5f86', '#465e78', '#332b4a', '#1d1a2d']), '#110f1d', 1.5);
+    ctx.beginPath();
+    ctx.roundRect(80, 439, 363, 71, 14);
+    ctx.clip();
+    ctx.fillStyle = linear(ctx, 79, 438, 79, 511, ['#ffffff24', '#ffffff00', '#0a091480']);
+    ctx.fillRect(79, 438, 365, 73);
+    if (grain) {
+      ctx.fillStyle = grain;
+      ctx.fillRect(79, 438, 365, 73);
+    }
+    ctx.strokeStyle = '#ffffff26';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+    line(ctx, 92, 442.5, 430, 442.5, linear(ctx, 92, 442.5, 430, 442.5, ['#f4d4ec96', '#b6ece586', '#d8c2f886']), 1.35);
     screw(ctx, 86, 506);
     screw(ctx, 437, 506);
     screw(ctx, 86, 65);
@@ -504,11 +623,16 @@
   }
 
   function paintTrolley(ctx, x) {
-    box(ctx, x - 18, 142, 36, 17, 5, linear(ctx, x, 142, x, 159, chrome), '#283d58', 1.3);
-    box(ctx, x - 6, 148, 12, 8, 2.5, '#1c314c');
-    ellipse(ctx, x, 152, 2.8, 2.8, '#fef591');
-    screw(ctx, x - 12, 152);
-    screw(ctx, x + 12, 152);
+    // Bague inférieure de tige et passe-câble assortis à la pince.
+    box(ctx, x - 6.5, 156, 13, 5.5, 2.5, linear(ctx, x - 6.5, 156, x + 6.5, 156, ['#2b253e', '#d898be', '#e5be96', '#6fa8bc', '#262138']), '#12101d', 1);
+    box(ctx, x + 7.5, 154, 7, 5, 2, linear(ctx, x + 7.5, 154, x + 14.5, 154, ['#231f33', '#9d88c9', '#362e4b']), '#110f1c', .9);
+    // Chariot en titane irisé sur le rail.
+    box(ctx, x - 19, 141, 38, 18, 5.5, linear(ctx, x - 19, 142, x + 19, 158, chrome), '#141120', 1.4);
+    line(ctx, x - 15, 143.2, x + 15, 143.2, '#fff5fca8', 1.15);
+    box(ctx, x - 6, 147, 12, 8, 2.5, '#171426', '#675c8880', .8);
+    ellipse(ctx, x, 151, 2.6, 2.6, radial(ctx, x - .6, 150.4, 2.8, ['#fff8f2', '#f2b8dc', '#7fdcd6']));
+    screw(ctx, x - 12.5, 151);
+    screw(ctx, x + 12.5, 151);
   }
 
   function paintCoiledCable(ctx, x0, y0, x1, y1) {
@@ -637,7 +761,7 @@
     ctx.lineTo(101, 414);
     ctx.lineTo(86, 414);
     ctx.closePath();
-    ctx.fillStyle = linear(ctx, 108, 136, 136, 386, ['#f6f9fe2a', '#dae9fd03']);
+    ctx.fillStyle = linear(ctx, 108, 136, 136, 386, ['#fae8f824', '#b8ecee05']);
     ctx.fill();
     ctx.beginPath();
     ctx.moveTo(379, 133);
@@ -645,9 +769,14 @@
     ctx.lineTo(391, 414);
     ctx.lineTo(359, 414);
     ctx.closePath();
-    ctx.fillStyle = linear(ctx, 380, 135, 399, 416, ['#e4effd23', '#e4effd06']);
+    ctx.fillStyle = linear(ctx, 380, 135, 399, 416, ['#dcd4ff20', '#f4c8e806']);
     ctx.fill();
-    line(ctx, 110, 139, 411, 139, '#d8e8fc61', 1.2);
+    line(ctx, 106, 137.5, 415, 137.5, linear(ctx, 106, 137.5, 415, 137.5, ['#f3d6ef50', '#b7ece850', '#cabcf750']), 1.15);
+    ctx.beginPath();
+    ctx.roundRect(window.x + .5, window.y + .5, window.width - 1, window.height - 1, window.radius);
+    ctx.strokeStyle = '#09081458';
+    ctx.lineWidth = 3;
+    ctx.stroke();
   }
 
   function drawScene(ctx, cabinet, frame, clawSprites) {
@@ -656,7 +785,7 @@
     ctx.save();
     insideGlass(ctx);
     for (const capsule of pile) {
-      ellipse(ctx, capsule.x, 399, capsule.radius + 3, 7, '#0b192b5c');
+      ellipse(ctx, capsule.x, 399, capsule.radius + 3, 7, '#09081470');
       paintCapsule(ctx, capsule);
     }
     paintClawBack(ctx, frame, clawSprites);
