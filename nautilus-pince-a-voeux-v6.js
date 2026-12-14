@@ -603,10 +603,12 @@
   const clawSpec = {
     sourceWidth: 599,
     sourceHeight: 649,
-    scale: .208,
-    anchorX: 327,
-    anchorY: 468,
+    scale: .212,
+    axisX: 327,
+    anchorX: 320,
+    anchorY: 488,
     openRest: .92,
+    openClosed: .07,
     headBounds: { x: 208, y: 0, w: 234, h: 348 },
     headMask: [
       [305, 0], [350, 0], [350, 26], [368, 34], [375, 48], [375, 76],
@@ -662,6 +664,20 @@
     return { canvas: part, x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h };
   }
 
+  function makeShadowPart(part) {
+    if (!part) return null;
+    const shadow = document.createElement('canvas');
+    shadow.width = part.canvas.width;
+    shadow.height = part.canvas.height;
+    const sCtx = shadow.getContext('2d');
+    if (!sCtx) return null;
+    sCtx.drawImage(part.canvas, 0, 0);
+    sCtx.globalCompositeOperation = 'source-in';
+    sCtx.fillStyle = '#0a0818';
+    sCtx.fillRect(0, 0, shadow.width, shadow.height);
+    return { canvas: shadow, x: part.x, y: part.y, w: part.w, h: part.h };
+  }
+
   function buildClawSprites(image) {
     const w = image.naturalWidth;
     const h = image.naturalHeight;
@@ -700,8 +716,10 @@
     const right = sliceClawPart(clean, clawSpec.rightBounds, clawSpec.rightMask, sx, sy);
     const back = sliceClawPart(clean, clawSpec.backBounds, clawSpec.backMask, sx, sy);
     const rod = sliceClawPart(clean, clawSpec.rodBounds, null, sx, sy);
+    const leftShadow = makeShadowPart(left);
+    const rightShadow = makeShadowPart(right);
     if (!head || !decoHead || !left || !right || !back || !rod) return null;
-    return { head, decoHead, left, right, back, rod };
+    return { head, decoHead, left, right, back, rod, leftShadow, rightShadow };
   }
 
   let sharedClawSprites = null;
@@ -760,44 +778,93 @@
     }
   }
 
-  function paintClawPart(ctx, part, graspX, graspY, pivot, angleRad = 0, extraY = 0) {
+  function clawPose(frame) {
+    const { openRest, openClosed } = clawSpec;
+    const closeRatio = Math.max(0, (openRest - frame.open) / (openRest - openClosed));
+    const targetCapsule = frame.target >= 0 ? targets[frame.target] : null;
+    const radiusAdjust = targetCapsule ? (35 - targetCapsule.radius) * .65 : 0;
+    return {
+      closeRatio,
+      leftRad: -(closeRatio * (17.5 + radiusAdjust)) * Math.PI / 180,
+      rightRad: (closeRatio * (13.8 + radiusAdjust)) * Math.PI / 180,
+      backRad: -(closeRatio * 5) * Math.PI / 180
+    };
+  }
+
+  function paintClawPart(ctx, part, graspX, graspY, pivot, angleRad = 0, offsetX = 0, offsetY = 0) {
     const { scale, anchorX, anchorY } = clawSpec;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
     if (pivot) {
-      ctx.translate(graspX + (pivot.x - anchorX) * scale, graspY + (pivot.y - anchorY + extraY) * scale);
+      ctx.translate(graspX + (pivot.x - anchorX) * scale + offsetX, graspY + (pivot.y - anchorY) * scale + offsetY);
       ctx.rotate(angleRad);
       ctx.scale(scale, scale);
       ctx.drawImage(part.canvas, part.x - pivot.x, part.y - pivot.y, part.w, part.h);
     } else {
-      ctx.translate(graspX, graspY);
+      ctx.translate(graspX + offsetX, graspY + offsetY);
       ctx.scale(scale, scale);
       ctx.drawImage(part.canvas, part.x - anchorX, part.y - anchorY, part.w, part.h);
     }
     ctx.restore();
   }
 
-  function paintClawBack(ctx, { x, y, open }, sprites) {
+  function paintClawBack(ctx, frame, sprites) {
     if (!sprites) return;
-    const { scale, anchorX, anchorY, openRest, backPivot, rodBounds } = clawSpec;
+    const { x, y } = frame;
+    const { scale, axisX, anchorX, anchorY, backPivot, rodBounds } = clawSpec;
     const graspY = y + gripOffset;
+    const rodCenterX = x + (axisX - anchorX) * scale;
     const rodJoinY = graspY + (18 - anchorY) * scale;
     if (rodJoinY > 152) {
       const rodWidth = rodBounds.w * scale;
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(sprites.rod.canvas, x - rodWidth / 2, 152, rodWidth, rodJoinY - 151);
+      ctx.drawImage(sprites.rod.canvas, rodCenterX - rodWidth / 2, 152, rodWidth, rodJoinY - 151);
       ctx.restore();
     }
     const coilEndX = x + (382 - anchorX) * scale;
     const coilEndY = graspY + (78 - anchorY) * scale;
-    paintCoiledCable(ctx, x + 11, 154, coilEndX, coilEndY);
+    paintCoiledCable(ctx, rodCenterX + 11, 154, coilEndX, coilEndY);
 
-    const closeRatio = openRest - open;
-    const backAngle = -closeRatio * 4.5 * Math.PI / 180;
-    paintClawPart(ctx, sprites.back, x, graspY, backPivot, backAngle, -4 * closeRatio);
+    const { closeRatio, backRad } = clawPose(frame);
+    paintClawPart(ctx, sprites.back, x, graspY, backPivot, backRad, 0, -3 * closeRatio * scale);
+  }
+
+  function paintClawContactShadows(ctx, frame, sprites, capsule, cx, cy) {
+    if (!sprites || !capsule || frame.split >= .95) return;
+    const gripAlpha = Math.max(0, Math.min(1, (.65 - frame.open) / .58)) * (1 - frame.split);
+    if (gripAlpha <= .01) return;
+
+    const { x, y } = frame;
+    const { leftPivot, rightPivot } = clawSpec;
+    const graspY = y + gripOffset;
+    const { leftRad, rightRad } = clawPose(frame);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, capsule.radius, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Ombre d'occlusion douce sous le disque inférieur de la tête de pince.
+    ctx.globalAlpha = gripAlpha * .64;
+    ctx.save();
+    ctx.translate(cx, cy - capsule.radius + 3);
+    ctx.scale(1, .58);
+    ellipse(ctx, 0, 0, 22, 22, radial(ctx, 0, 0, 22, ['#0a0818d8', '#0a081866', '#0a081800']));
+    ctx.restore();
+
+    // Ombres portées des deux branches avant épousant la courbure de la boule.
+    if (sprites.leftShadow && sprites.rightShadow) {
+      ctx.globalAlpha = gripAlpha * .28;
+      paintClawPart(ctx, sprites.leftShadow, x, graspY, leftPivot, leftRad, 2.2, 1.8);
+      paintClawPart(ctx, sprites.rightShadow, x, graspY, rightPivot, rightRad, -2.2, 1.8);
+      ctx.globalAlpha = gripAlpha * .18;
+      paintClawPart(ctx, sprites.leftShadow, x, graspY, leftPivot, leftRad, 3.8, 2.8);
+      paintClawPart(ctx, sprites.rightShadow, x, graspY, rightPivot, rightRad, -3.8, 2.8);
+    }
+    ctx.restore();
   }
 
   function paintFallbackClaw(ctx, { x, y, open }) {
@@ -833,14 +900,15 @@
 
   function paintClawFront(ctx, frame, sprites) {
     if (!sprites) return paintFallbackClaw(ctx, frame);
-    const { x, y, open } = frame;
-    const { openRest, leftPivot, rightPivot } = clawSpec;
+    const { x, y } = frame;
+    const { scale, axisX, anchorX, leftPivot, rightPivot } = clawSpec;
     const graspY = y + gripOffset;
-    const inwardRad = (openRest - open) * 17.5 * Math.PI / 180;
+    const rodCenterX = x + (axisX - anchorX) * scale;
+    const { leftRad, rightRad } = clawPose(frame);
 
-    paintTrolley(ctx, x);
-    paintClawPart(ctx, sprites.left, x, graspY, leftPivot, -inwardRad);
-    paintClawPart(ctx, sprites.right, x, graspY, rightPivot, inwardRad);
+    paintTrolley(ctx, rodCenterX);
+    paintClawPart(ctx, sprites.left, x, graspY, leftPivot, leftRad);
+    paintClawPart(ctx, sprites.right, x, graspY, rightPivot, rightRad);
     paintClawPart(ctx, sprites.head, x, graspY);
   }
 
@@ -879,14 +947,23 @@
       paintCapsule(ctx, capsule);
     }
     paintClawBack(ctx, frame, clawSprites);
+    const targetCapsule = frame.target >= 0 ? targets[frame.target] : null;
     targets.forEach((capsule, index) => {
       if (!frame.held || frame.target !== index) paintCapsule(ctx, capsule);
     });
-    if (frame.held) {
-      paintCapsule(ctx, targets[frame.target], { x: frame.x, y: frame.y + gripOffset, split: frame.split });
+    if (frame.held && targetCapsule) {
+      paintCapsule(ctx, targetCapsule, { x: frame.x, y: frame.y + gripOffset, split: frame.split });
+      paintClawContactShadows(ctx, frame, clawSprites, targetCapsule, frame.x, frame.y + gripOffset);
+    } else if (targetCapsule && frame.open < .72) {
+      paintClawContactShadows(ctx, frame, clawSprites, targetCapsule, targetCapsule.x, targetCapsule.y);
     }
     paintClawFront(ctx, frame, clawSprites);
-    if (frame.split > 0) {
+    if (frame.split > 0 && targetCapsule) {
+      ctx.save();
+      ctx.globalAlpha = frame.split * .52;
+      ellipse(ctx, frame.x, frame.y + gripOffset, targetCapsule.radius * 2.1, targetCapsule.radius * 2.1,
+        radial(ctx, frame.x, frame.y + gripOffset, targetCapsule.radius * 2.1, ['#fffef7d8', targetCapsule.color[1] + '70', targetCapsule.color[1] + '00']));
+      ctx.restore();
       for (let i = 0; i < 9; i++) {
         const angle = i * (Math.PI * 2 / 9) + .28;
         const distance = 36 + frame.split * (26 + (i % 3) * 11);
