@@ -407,14 +407,189 @@
     ctx.restore();
   }
 
-  function paintClaw(ctx, { x, y, open }) {
-    line(ctx, x + 1, 152, x + 1, y, '#0f1c2d', 4.7);
-    line(ctx, x, 151, x, y, '#a6b9d3', 1.7);
+  // Préparer la pince photo articulée à partir du visuel déjà intégré dans la page.
+  const clawSpec = {
+    sourceWidth: 599,
+    sourceHeight: 649,
+    scale: .208,
+    anchorX: 327,
+    anchorY: 468,
+    openRest: .92,
+    headBounds: { x: 208, y: 0, w: 234, h: 348 },
+    headMask: [
+      [305, 0], [350, 0], [350, 26], [368, 34], [375, 48], [375, 76],
+      [394, 84], [412, 95], [424, 108], [431, 124], [434, 225], [426, 244],
+      [412, 251], [423, 258], [429, 268], [431, 280], [427, 293], [418, 303], [406, 307], [396, 307],
+      [397, 326], [382, 336], [355, 342], [326, 344], [296, 342], [270, 334], [254, 322], [252, 305],
+      [247, 303], [236, 305], [224, 301], [216, 291], [213, 279], [216, 266], [225, 256], [236, 247],
+      [222, 240], [218, 220], [220, 120], [226, 100], [246, 84], [272, 76],
+      [272, 46], [282, 34], [305, 26]
+    ],
+    leftBounds: { x: 42, y: 248, w: 208, h: 328 },
+    leftPivot: { x: 238, y: 280 },
+    leftMask: [[0, 252], [222, 252], [246, 264], [246, 302], [218, 314], [185, 365], [185, 610], [0, 610]],
+    rightBounds: { x: 394, y: 250, w: 180, h: 330 },
+    rightPivot: { x: 408, y: 281 },
+    rightMask: [[398, 264], [418, 254], [445, 254], [599, 254], [599, 610], [430, 610], [430, 355], [412, 310], [398, 302]],
+    backBounds: { x: 212, y: 326, w: 116, h: 272 },
+    backPivot: { x: 292, y: 336 },
+    backMask: [[264, 330], [320, 338], [325, 615], [205, 615], [205, 360]],
+    rodBounds: { x: 308, y: 2, w: 39, h: 16 }
+  };
+
+  function sliceClawPart(source, bounds, mask, sx, sy) {
+    const x = Math.round(bounds.x * sx);
+    const y = Math.round(bounds.y * sy);
+    const w = Math.max(1, Math.round(bounds.w * sx));
+    const h = Math.max(1, Math.round(bounds.h * sy));
+    const part = document.createElement('canvas');
+    part.width = w;
+    part.height = h;
+    const pCtx = part.getContext('2d');
+    if (!pCtx) return null;
+    if (mask) {
+      pCtx.beginPath();
+      mask.forEach(([mx, my], index) => {
+        const px = mx * sx - x;
+        const py = my * sy - y;
+        if (index === 0) pCtx.moveTo(px, py);
+        else pCtx.lineTo(px, py);
+      });
+      pCtx.closePath();
+      pCtx.clip();
+    }
+    pCtx.drawImage(source, -x, -y);
+    return { canvas: part, x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h };
+  }
+
+  function buildClawSprites(image) {
+    const w = image.naturalWidth;
+    const h = image.naturalHeight;
+    if (!w || !h) return null;
+
+    const clean = document.createElement('canvas');
+    clean.width = w;
+    clean.height = h;
+    const cCtx = clean.getContext('2d');
+    if (!cCtx) return null;
+    cCtx.drawImage(image, 0, 0, w, h);
+
+    // Atténuer le léger halo de détourage de la photo pour garder des bords nets sur le fond sombre.
+    try {
+      const imgData = cCtx.getImageData(0, 0, w, h);
+      const data = imgData.data;
+      for (let i = 3; i < data.length; i += 4) {
+        const alpha = data[i];
+        if (alpha <= 26) {
+          data[i] = 0;
+        } else if (alpha < 70) {
+          const t = (alpha - 26) / 44;
+          data[i] = Math.round(alpha * t * t * (3 - 2 * t));
+        }
+      }
+      cCtx.putImageData(imgData, 0, 0);
+    } catch {
+      // Conserver l'image telle quelle si la lecture des pixels est restreinte.
+    }
+
+    const sx = w / clawSpec.sourceWidth;
+    const sy = h / clawSpec.sourceHeight;
+    const head = sliceClawPart(clean, clawSpec.headBounds, clawSpec.headMask, sx, sy);
+    const left = sliceClawPart(clean, clawSpec.leftBounds, clawSpec.leftMask, sx, sy);
+    const right = sliceClawPart(clean, clawSpec.rightBounds, clawSpec.rightMask, sx, sy);
+    const back = sliceClawPart(clean, clawSpec.backBounds, clawSpec.backMask, sx, sy);
+    const rod = sliceClawPart(clean, clawSpec.rodBounds, null, sx, sy);
+    if (!head || !left || !right || !back || !rod) return null;
+    return { head, left, right, back, rod };
+  }
+
+  function paintTrolley(ctx, x) {
     box(ctx, x - 18, 142, 36, 17, 5, linear(ctx, x, 142, x, 159, chrome), '#283d58', 1.3);
     box(ctx, x - 6, 148, 12, 8, 2.5, '#1c314c');
     ellipse(ctx, x, 152, 2.8, 2.8, '#fef591');
     screw(ctx, x - 12, 152);
     screw(ctx, x + 12, 152);
+  }
+
+  function paintCoiledCable(ctx, x0, y0, x1, y1) {
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dist = Math.hypot(dx, dy);
+    const loops = Math.max(8, Math.round(dist / 4.8));
+    const bow = Math.min(25, 13 + dist * .16);
+    const cpx = (x0 + x1) * .5 + bow;
+    const cpy = (y0 + y1) * .5 + 5;
+    const tones = ['#f4b2d6', '#a8ece8', '#f5e098', '#b0aef2', '#7ed4e8'];
+
+    for (let i = 0; i <= loops; i++) {
+      const t = i / loops;
+      const mt = 1 - t;
+      const px = mt * mt * x0 + 2 * mt * t * cpx + t * t * x1;
+      const py = mt * mt * y0 + 2 * mt * t * cpy + t * t * y1;
+      const tx = 2 * mt * (cpx - x0) + 2 * t * (x1 - cpx);
+      const ty = 2 * mt * (cpy - y0) + 2 * t * (y1 - cpy);
+      const angle = Math.atan2(ty, tx) + .16;
+
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(angle);
+      const rw = 2.5;
+      const rh = 6.0;
+      ellipse(ctx, 0, 0, rw + 1.0, rh + .95, '#181a2de8');
+      ellipse(ctx, 0, 0, rw, rh, linear(ctx, 0, -rh, 0, rh, ['#272943', tones[i % tones.length], '#433862']));
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rw * .68, rh * .76, 0, -Math.PI * .35, Math.PI * .38);
+      ctx.strokeStyle = '#fffcf5c4';
+      ctx.lineWidth = .95;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function paintClawPart(ctx, part, graspX, graspY, pivot, angleRad = 0, extraY = 0) {
+    const { scale, anchorX, anchorY } = clawSpec;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    if (pivot) {
+      ctx.translate(graspX + (pivot.x - anchorX) * scale, graspY + (pivot.y - anchorY + extraY) * scale);
+      ctx.rotate(angleRad);
+      ctx.scale(scale, scale);
+      ctx.drawImage(part.canvas, part.x - pivot.x, part.y - pivot.y, part.w, part.h);
+    } else {
+      ctx.translate(graspX, graspY);
+      ctx.scale(scale, scale);
+      ctx.drawImage(part.canvas, part.x - anchorX, part.y - anchorY, part.w, part.h);
+    }
+    ctx.restore();
+  }
+
+  function paintClawBack(ctx, { x, y, open }, sprites) {
+    if (!sprites) return;
+    const { scale, anchorX, anchorY, openRest, backPivot, rodBounds } = clawSpec;
+    const graspY = y + gripOffset;
+    const rodJoinY = graspY + (18 - anchorY) * scale;
+    if (rodJoinY > 152) {
+      const rodWidth = rodBounds.w * scale;
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(sprites.rod.canvas, x - rodWidth / 2, 152, rodWidth, rodJoinY - 151);
+      ctx.restore();
+    }
+    const coilEndX = x + (382 - anchorX) * scale;
+    const coilEndY = graspY + (78 - anchorY) * scale;
+    paintCoiledCable(ctx, x + 11, 154, coilEndX, coilEndY);
+
+    const closeRatio = openRest - open;
+    const backAngle = -closeRatio * 4.5 * Math.PI / 180;
+    paintClawPart(ctx, sprites.back, x, graspY, backPivot, backAngle, -4 * closeRatio);
+  }
+
+  function paintFallbackClaw(ctx, { x, y, open }) {
+    line(ctx, x + 1, 152, x + 1, y, '#0f1c2d', 4.7);
+    line(ctx, x, 151, x, y, '#a6b9d3', 1.7);
+    paintTrolley(ctx, x);
 
     const spread = open * 17;
     for (const direction of [-1, 1]) {
@@ -442,6 +617,19 @@
     ellipse(ctx, x, y + 14, 3.4, 3.4, '#fef595');
   }
 
+  function paintClawFront(ctx, frame, sprites) {
+    if (!sprites) return paintFallbackClaw(ctx, frame);
+    const { x, y, open } = frame;
+    const { openRest, leftPivot, rightPivot } = clawSpec;
+    const graspY = y + gripOffset;
+    const inwardRad = (openRest - open) * 17.5 * Math.PI / 180;
+
+    paintTrolley(ctx, x);
+    paintClawPart(ctx, sprites.left, x, graspY, leftPivot, -inwardRad);
+    paintClawPart(ctx, sprites.right, x, graspY, rightPivot, inwardRad);
+    paintClawPart(ctx, sprites.head, x, graspY);
+  }
+
   function paintGlassReflection(ctx) {
     ctx.beginPath();
     ctx.moveTo(102, 133);
@@ -462,7 +650,7 @@
     line(ctx, 110, 139, 411, 139, '#d8e8fc61', 1.2);
   }
 
-  function drawScene(ctx, cabinet, frame) {
+  function drawScene(ctx, cabinet, frame, clawSprites) {
     ctx.clearRect(0, 0, width, height);
     ctx.drawImage(cabinet, 0, 0, width, height);
     ctx.save();
@@ -471,13 +659,14 @@
       ellipse(ctx, capsule.x, 399, capsule.radius + 3, 7, '#0b192b5c');
       paintCapsule(ctx, capsule);
     }
+    paintClawBack(ctx, frame, clawSprites);
     targets.forEach((capsule, index) => {
       if (!frame.held || frame.target !== index) paintCapsule(ctx, capsule);
     });
     if (frame.held) {
       paintCapsule(ctx, targets[frame.target], { x: frame.x, y: frame.y + gripOffset, split: frame.split });
     }
-    paintClaw(ctx, frame);
+    paintClawFront(ctx, frame, clawSprites);
     if (frame.split > 0) {
       for (let i = 0; i < 9; i++) {
         const angle = i * (Math.PI * 2 / 9) + .28;
@@ -535,11 +724,19 @@
     const ctx = canvas.getContext('2d');
     const cabinet = document.createElement('canvas');
     const cabinetCtx = cabinet.getContext('2d');
+    const clawPhoto = root.querySelector('.npv-claw-deco');
+    let clawSprites = null;
     let frame = { ...home };
     let position = home.x;
 
     function draw() {
-      if (ctx && cabinetCtx) drawScene(ctx, cabinet, frame);
+      if (ctx && cabinetCtx) drawScene(ctx, cabinet, frame, clawSprites);
+    }
+
+    function loadClawSprites() {
+      if (clawSprites || !clawPhoto || !clawPhoto.complete || !clawPhoto.naturalWidth) return;
+      clawSprites = buildClawSprites(clawPhoto);
+      draw();
     }
 
     function resize() {
@@ -555,6 +752,14 @@
     }
 
     if (ctx && cabinetCtx) {
+      if (clawPhoto) {
+        if (clawPhoto.complete && clawPhoto.naturalWidth) {
+          clawSprites = buildClawSprites(clawPhoto);
+        } else {
+          clawPhoto.addEventListener('load', loadClawSprites, { once: true });
+          clawPhoto.decode?.().then(loadClawSprites, () => {});
+        }
+      }
       resize();
       const observer = new ResizeObserver(resize);
       observer.observe(canvas);
