@@ -74,12 +74,12 @@
   const prismTrim = ['#342b47', '#a2abe1', '#d27fad', '#e4b69f', '#b5a851', '#4f947e', '#6495c4', '#9870db', '#dd99c4', '#2e2640'];
 
   const colors = {
-    pink: ['#fff8ff', '#efbadc', '#ae83c6', '#554e81'],
-    lime: ['#fffdf3', '#f5e6ae', '#c7af91', '#726b77'],
-    lilac: ['#f9eeff', '#c3b4fa', '#817bc5', '#494976'],
-    blue: ['#ffffff', '#e3f3fa', '#b0b5db', '#687095'],
-    orange: ['#fff4ee', '#f4c2b1', '#c693b4', '#7b587c'],
-    green: ['#f1fff7', '#a9eee0', '#6bb5c3', '#4e6a96']
+    pink: ['#fff0fa', '#e592c8', '#985ea8', '#271a3b', '#87e2d6'],
+    lime: ['#fff6e2', '#e8be7a', '#b67a52', '#2d1d2d', '#d88cc4'],
+    lilac: ['#f6eeff', '#a98cf2', '#5f5cb8', '#1c1836', '#e4a6c8'],
+    blue: ['#f5faff', '#98c8ec', '#5d74b8', '#1a1c36', '#e298ca'],
+    orange: ['#fff0e6', '#e09a78', '#a85a82', '#2c1932', '#7ed4d2'],
+    green: ['#ebfff9', '#6fd8c4', '#3f8490', '#162436', '#c892e8']
   };
 
   const pile = [
@@ -384,12 +384,12 @@
   }
 
   function paintTransparentBall(ctx, radius, color) {
-    const [light, bright, mid, deep] = color;
-    const glass = ctx.createRadialGradient(-radius * .38, -radius * .49, radius * .02, 0, 0, radius * 1.05);
-    glass.addColorStop(0, '#ffffff38');
-    glass.addColorStop(.38, bright + '48');
-    glass.addColorStop(.78, mid + '40');
-    glass.addColorStop(1, deep + '8a');
+    const [light, bright, mid, deep, rim = '#87e2d6'] = color;
+    const glass = ctx.createRadialGradient(-radius * .36, -radius * .46, radius * .02, 0, 0, radius * 1.04);
+    glass.addColorStop(0, '#ffffff2c');
+    glass.addColorStop(.38, bright + '36');
+    glass.addColorStop(.76, mid + '42');
+    glass.addColorStop(1, deep + 'a8');
     ellipse(ctx, 0, 0, radius, radius, glass);
 
     ctx.save();
@@ -397,18 +397,28 @@
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.clip();
 
-    // A small illustrated greeting card sits behind the transparent glass.
+    // Arc arrière de la jonction de capsule derrière la carte.
+    ctx.beginPath();
+    ctx.moveTo(-radius, -2);
+    ctx.quadraticCurveTo(0, -radius * .3, radius, -2);
+    ctx.lineWidth = 1.1;
+    ctx.strokeStyle = rim + '42';
+    ctx.stroke();
+
+    // Petite carte de vœu perlée à détails irisés à l'intérieur du verre dichroïque.
     const cardWidth = radius * 1.12;
     const cardHeight = radius * .92;
     const cardLeft = -cardWidth / 2;
     const cardTop = -cardHeight / 2;
     ctx.save();
-    ctx.shadowColor = '#101a3c70';
-    ctx.shadowBlur = radius * .12;
-    box(ctx, cardLeft, cardTop, cardWidth, cardHeight, radius * .08, '#fff9e9f2', '#ffffff', .8);
+    ctx.shadowColor = '#0c0a1c90';
+    ctx.shadowBlur = radius * .15;
+    box(ctx, cardLeft, cardTop, cardWidth, cardHeight, radius * .08,
+      linear(ctx, cardLeft, cardTop, cardLeft + cardWidth, cardTop + cardHeight, ['#fff8fcfa', '#f3ecf8f2', '#e9eef8ee']),
+      linear(ctx, cardLeft, cardTop, cardLeft + cardWidth, cardTop + cardHeight, [bright + 'cc', rim + 'cc']), .9);
     ctx.restore();
 
-    ctx.fillStyle = '#e9a6bd';
+    ctx.fillStyle = linear(ctx, cardLeft + cardWidth * .7, cardTop, cardLeft + cardWidth, cardTop + cardHeight * .3, [bright, rim]);
     ctx.beginPath();
     ctx.moveTo(cardLeft + cardWidth * .72, cardTop);
     ctx.lineTo(cardLeft + cardWidth, cardTop);
@@ -416,80 +426,145 @@
     ctx.closePath();
     ctx.fill();
 
-    star(ctx, -radius * .23, -radius * .08, radius * .12, '#e9a6bd');
-    ctx.fillStyle = deep;
+    star(ctx, -radius * .23, -radius * .08, radius * .12, bright);
+    ctx.fillStyle = '#231b3a';
     ctx.font = `700 ${Math.max(4, radius * .14)}px Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('VŒU', radius * .14, -radius * .11);
-    line(ctx, -cardWidth * .28, cardHeight * .17, cardWidth * .28, cardHeight * .17, '#657d9a9c', Math.max(.6, radius * .025));
-    line(ctx, -cardWidth * .28, cardHeight * .31, cardWidth * .16, cardHeight * .31, '#657d9a70', Math.max(.5, radius * .02));
+    line(ctx, -cardWidth * .28, cardHeight * .17, cardWidth * .28, cardHeight * .17, '#6b608ca8', Math.max(.6, radius * .025));
+    line(ctx, -cardWidth * .28, cardHeight * .31, cardWidth * .16, cardHeight * .31, '#6b608c78', Math.max(.5, radius * .02));
 
+    // Reflet irisé et jointure avant de la sphère en cristal dichroïque.
     ellipse(ctx, 0, 0, radius, radius,
-      radial(ctx, -radius * .32, -radius * .38, radius * 1.1, ['#ffffff0c', bright + '20', deep + '35']));
+      linear(ctx, -radius, -radius * .8, radius, radius, [light + '1c', bright + '18', '#ffffff00', rim + '26', deep + '4a']));
     ctx.beginPath();
-    ctx.arc(0, 0, radius - 1, 0, Math.PI * 2);
-    ctx.lineWidth = Math.max(1, radius * .045);
-    ctx.strokeStyle = '#e8f7ffe0';
+    ctx.moveTo(-radius, -2);
+    ctx.quadraticCurveTo(0, radius * .44, radius, -2);
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = '#14102448';
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(0, 0, radius - 3, Math.PI * 1.08, Math.PI * 1.52);
+    ctx.moveTo(-radius, -3.2);
+    ctx.quadraticCurveTo(0, radius * .44 - 1.3, radius, -3.2);
+    ctx.lineWidth = .9;
+    ctx.strokeStyle = '#fff5fc72';
+    ctx.stroke();
+
+    // Bordure Fresnel prismatique et reflets studio nets.
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 1.1, 0, Math.PI * 2);
+    ctx.lineWidth = Math.max(1.3, radius * .05);
+    ctx.strokeStyle = linear(ctx, -radius, -radius, radius, radius, ['#fff4fae8', bright + 'e6', rim + 'e6', '#a388e8dc', '#e8be7ae0']);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - .3, 0, Math.PI * 2);
+    ctx.lineWidth = .8;
+    ctx.strokeStyle = '#100e1c66';
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 3.2, Math.PI * 1.07, Math.PI * 1.53);
     ctx.lineCap = 'round';
-    ctx.lineWidth = Math.max(1.5, radius * .075);
-    ctx.strokeStyle = light;
+    ctx.lineWidth = Math.max(1.6, radius * .072);
+    ctx.strokeStyle = '#fff9fdeb';
     ctx.stroke();
-    ellipse(ctx, -radius * .38, -radius * .48, radius * .13, radius * .07, '#ffffffdf');
-    ellipse(ctx, radius * .42, -radius * .32, radius * .045, radius * .045, '#ffffffdc');
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 3.0, Math.PI * .08, Math.PI * .44);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1.2, radius * .048);
+    ctx.strokeStyle = rim + 'b8';
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(-radius * .36, -radius * .45);
+    ctx.rotate(-.65);
+    ellipse(ctx, 0, 0, radius * .18, radius * .09, radial(ctx, 0, 0, radius * .18, ['#ffffffd8', '#ffffff58', '#ffffff00']));
+    ctx.restore();
+    ellipse(ctx, radius * .42, -radius * .31, radius * .045, radius * .045, light);
     ctx.restore();
   }
 
   function paintOpaqueBall(ctx, radius, color) {
-    const [light, bright, mid, deep] = color;
-    const gradient = ctx.createRadialGradient(-radius * .38, -radius * .49, radius * .02, 0, 0, radius * 1.05);
+    const [light, bright, mid, deep, rim = '#87e2d6'] = color;
+    const grain = getMetalGrain(ctx);
+    const gradient = ctx.createRadialGradient(-radius * .36, -radius * .46, radius * .03, 0, 0, radius * 1.04);
     gradient.addColorStop(0, light);
-    gradient.addColorStop(.33, bright);
-    gradient.addColorStop(.72, mid);
-    gradient.addColorStop(1, deep);
+    gradient.addColorStop(.28, bright);
+    gradient.addColorStop(.64, mid);
+    gradient.addColorStop(.92, deep);
+    gradient.addColorStop(1, '#141122');
     ellipse(ctx, 0, 0, radius, radius, gradient);
 
     ctx.save();
     ctx.beginPath();
     ctx.arc(0, 0, radius, 0, Math.PI * 2);
     ctx.clip();
+
+    // Bande d'iridescence anodisée inspirée du cylindre de la pince photo.
+    ctx.fillStyle = linear(ctx, -radius, -radius * .4, radius, radius * .6, [
+      rim + '48', '#ffffff00', bright + '34', '#e4b69f28', rim + '52', deep + '40'
+    ]);
+    ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+
+    // Coque inférieure usinée en titane sombre teinté.
     ctx.beginPath();
     ctx.moveTo(-radius, -3);
-    ctx.quadraticCurveTo(0, 18, radius, -3);
+    ctx.quadraticCurveTo(0, radius * .54, radius, -3);
     ctx.lineTo(radius, radius);
     ctx.lineTo(-radius, radius);
-    ctx.fillStyle = linear(ctx, 0, 2, 0, radius, ['#0d26473c', '#ffffff13', '#0c284c8f']);
+    ctx.fillStyle = linear(ctx, 0, 0, 0, radius, ['#14102460', '#ffffff18', '#0d0b19b8']);
     ctx.fill();
+
+    if (grain) {
+      ctx.fillStyle = grain;
+      ctx.fillRect(-radius, -radius, radius * 2, radius * 2);
+    }
+
+    // Rainure équatoriale usinée à double chanfrein.
     ctx.beginPath();
     ctx.moveTo(-radius, -3);
-    ctx.quadraticCurveTo(0, 18, radius, -3);
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = deep;
+    ctx.quadraticCurveTo(0, radius * .54, radius, -3);
+    ctx.lineWidth = 3.4;
+    ctx.strokeStyle = '#120f1e';
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(-radius, -5);
-    ctx.quadraticCurveTo(0, 15, radius, -5);
-    ctx.lineWidth = 1.15;
-    ctx.strokeStyle = light;
+    ctx.moveTo(-radius, -1.2);
+    ctx.quadraticCurveTo(0, radius * .54 + 1.8, radius, -1.2);
+    ctx.lineWidth = 1.05;
+    ctx.strokeStyle = rim + 'a6';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-radius, -4.8);
+    ctx.quadraticCurveTo(0, radius * .54 - 2.0, radius, -4.8);
+    ctx.lineWidth = 1.25;
+    ctx.strokeStyle = light + 'cc';
     ctx.stroke();
     ctx.restore();
 
+    // Contour sombre net + bord Fresnel irisé et reflets métalliques studio.
     ctx.beginPath();
-    ctx.arc(0, 0, radius - 4, Math.PI * 1.05, Math.PI * 1.58);
+    ctx.arc(0, 0, radius - .6, 0, Math.PI * 2);
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = '#120f1e90';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 2.4, Math.PI * 1.06, Math.PI * 1.56);
     ctx.lineCap = 'round';
-    ctx.lineWidth = 2.2;
-    ctx.strokeStyle = '#ffffffab';
+    ctx.lineWidth = 2.3;
+    ctx.strokeStyle = linear(ctx, -radius, -radius, 0, -radius * .4, ['#fffafee0', light + '70']);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(0, 0, radius - 3.5, Math.PI * .07, Math.PI * .41);
-    ctx.lineWidth = 1.5;
-    ctx.strokeStyle = '#ffffff71';
+    ctx.arc(0, 0, radius - 2.4, Math.PI * .05, Math.PI * .46);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2.1;
+    ctx.strokeStyle = rim + 'cc';
     ctx.stroke();
-    star(ctx, radius * .1, -radius * .33, radius * .26, light);
-    ellipse(ctx, radius * .45, -radius * .39, 1.4, 1.4, '#fffdebd8');
+    ctx.save();
+    ctx.translate(-radius * .34, -radius * .43);
+    ctx.rotate(-.65);
+    ellipse(ctx, 0, 0, radius * .2, radius * .1, radial(ctx, 0, 0, radius * .2, ['#fffafed4', '#fffafe48', '#fffafe00']));
+    ctx.restore();
+    ellipse(ctx, radius * .44, -radius * .34, 1.5, 1.5, '#fff8f2c8');
   }
 
   function paintBall(ctx, radius, color, transparent) {
