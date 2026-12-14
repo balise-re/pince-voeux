@@ -65,14 +65,18 @@
     }
   ];
 
-  // Coordonnées du canvas et palette partagées par les fonctions de dessin.
+  // Coordonnées logiques du canvas (ratio 548×574) et palettes partagées.
   const width = 548;
   const height = 574;
+  // Position de repos de la pince : centrée en haut, branches ouvertes, aucune capsule saisie.
   const home = { x: 261, y: 189, open: .86, target: -1, held: false, split: 0 };
+  // Zone vitrée à l'intérieur de laquelle sont découpés (clip) les capsules et le grappin.
   const window = { x: 85, y: 133, width: 351, height: 282, radius: 17 };
+  // Dégradés chrome/titane irisé échantillonnés sur la photo de la pince.
   const chrome = ['#28233a', '#a2abe1', '#d27fad', '#ce9262', '#6495c4', '#4d8f79', '#a388e8', '#2a243d'];
   const prismTrim = ['#342b47', '#a2abe1', '#d27fad', '#e4b69f', '#b5a851', '#4f947e', '#6495c4', '#9870db', '#dd99c4', '#2e2640'];
 
+  // Palettes des capsules : [reflet clair, teinte vive, ton moyen, ombre profonde, reflet Fresnel opposé].
   const colors = {
     pink: ['#fff0fa', '#e592c8', '#985ea8', '#271a3b', '#87e2d6'],
     lime: ['#fff6e2', '#e8be7a', '#b67a52', '#2d1d2d', '#d88cc4'],
@@ -82,6 +86,7 @@
     green: ['#ebfff9', '#6fd8c4', '#3f8490', '#162436', '#c892e8']
   };
 
+  // Rangée arrière de capsules décoratives posées sur le fond de la vitrine.
   const pile = [
     { x: 111, y: 364, radius: 29, color: colors.orange, angle: -.29 },
     { x: 165, y: 379, radius: 32, color: colors.lilac, angle: .24, transparent: true },
@@ -91,6 +96,7 @@
     { x: 409, y: 375, radius: 34, color: colors.lime, angle: .24, transparent: true }
   ];
 
+  // Rangée avant : les 4 capsules atteignables par le grappin (alternance opaques / transparentes).
   const targets = [
     { x: 136, y: 324, radius: 33, color: colors.pink, angle: -.32 },
     { x: 218, y: 334, radius: 35, color: colors.lime, angle: .24, transparent: true },
@@ -98,10 +104,12 @@
     { x: 385, y: 334, radius: 34, color: colors.blue, angle: .29, transparent: true }
   ];
 
+  // Chronologie (en ms) des étapes d'une capture complète : alignement → descente → saisie → remontée → centrage → ouverture.
   const timeline = { aligned: 560, lowered: 1140, caught: 1370, raised: 2010, centered: 2430, revealed: 3010 };
+  // Décalage vertical entre l'ordonnée y du grappin et le centre de la capsule tenue entre les branches.
   const gripOffset = 66;
 
-  // Fonctions utilitaires pour dessiner la machine et les capsules.
+  // Primitives utilitaires Canvas 2D (dégradés, formes arrondies, traits, étoiles).
   function linear(ctx, x1, y1, x2, y2, colors) {
     const gradient = ctx.createLinearGradient(x1, y1, x2, y2);
     colors.forEach((color, index) => gradient.addColorStop(index / (colors.length - 1), color));
@@ -154,6 +162,7 @@
     ctx.fill();
   }
 
+  // Motif de micro-grain métallique 64×64 généré une seule fois (PRNG déterministe) pour texturer le métal anodisé.
   let metalGrainCanvas = null;
 
   function getMetalGrain(ctx) {
@@ -186,6 +195,7 @@
     return metalGrainCanvas ? ctx.createPattern(metalGrainCanvas, 'repeat') : null;
   }
 
+  // Dessine une vis à empreinte hexagonale creuse inspirée des rivets de la pince photo.
   function screw(ctx, x, y) {
     ellipse(ctx, x, y, 3.6, 3.6, '#100e1b');
     ellipse(ctx, x, y, 2.7, 2.7, linear(ctx, x - 2.5, y - 2.5, x + 2.5, y + 2.5, ['#e4cce8', '#9894c2', '#4c4666']));
@@ -193,12 +203,14 @@
     ellipse(ctx, x - .7, y - .8, .7, .55, '#fff6fc9e');
   }
 
+  // Restreint le dessin à l'intérieur arrondi de la vitrine.
   function insideGlass(ctx) {
     ctx.beginPath();
     ctx.roundRect(window.x, window.y, window.width, window.height, window.radius);
     ctx.clip();
   }
 
+  // Dessine le meuble statique de la machine dans un canvas hors-écran mis en cache (repeint uniquement au resize).
   function paintCabinet(ctx) {
     const grain = getMetalGrain(ctx);
 
@@ -383,6 +395,7 @@
     screw(ctx, 437, 65);
   }
 
+  // Rendu d'une capsule transparente en cristal dichroïque contenant une carte « VŒU » illustrée.
   function paintTransparentBall(ctx, radius, color) {
     const [light, bright, mid, deep, rim = '#87e2d6'] = color;
     const glass = ctx.createRadialGradient(-radius * .36, -radius * .46, radius * .02, 0, 0, radius * 1.04);
@@ -484,6 +497,7 @@
     ctx.restore();
   }
 
+  // Rendu d'une capsule opaque métallisée anodisée avec rainure équatoriale et reflet Fresnel.
   function paintOpaqueBall(ctx, radius, color) {
     const [light, bright, mid, deep, rim = '#87e2d6'] = color;
     const grain = getMetalGrain(ctx);
@@ -567,6 +581,7 @@
     ellipse(ctx, radius * .44, -radius * .34, 1.5, 1.5, '#fff8f2c8');
   }
 
+  // Choisit le rendu transparent ou opaque d'une sphère centrée en (0, 0).
   function paintBall(ctx, radius, color, transparent) {
     if (transparent) {
       paintTransparentBall(ctx, radius, color);
@@ -575,6 +590,7 @@
     }
   }
 
+  // Positionne, incline et ouvre éventuellement une capsule en deux demi-coques lumineuses (split: 0 → 1).
   function paintCapsule(ctx, capsule, { x = capsule.x, y = capsule.y, split = 0 } = {}) {
     const { radius, color, angle, transparent } = capsule;
     ctx.save();
@@ -599,7 +615,10 @@
     ctx.restore();
   }
 
-  // Préparer la pince photo articulée à partir du visuel déjà intégré dans la page.
+  // Géométrie de découpe de la photo 599×649 (.npv-claw-deco) en pièces articulées :
+  // - head / decoHead : corps cylindrique (sans ou avec le câble spiralé d'origine)
+  // - left / right / back : les 3 branches + coordonnées exactes de leurs pivots
+  // - rod : tronçon de tige verticale étiré dynamiquement jusqu'au chariot du rail
   const clawSpec = {
     sourceWidth: 599,
     sourceHeight: 649,
@@ -639,6 +658,7 @@
     rodBounds: { x: 308, y: 2, w: 39, h: 16 }
   };
 
+  // Extrait une pièce découpée par polygone dans un canvas hors-écran ajusté à sa boîte englobante.
   function sliceClawPart(source, bounds, mask, sx, sy) {
     const x = Math.round(bounds.x * sx);
     const y = Math.round(bounds.y * sy);
@@ -664,6 +684,7 @@
     return { canvas: part, x: bounds.x, y: bounds.y, w: bounds.w, h: bounds.h };
   }
 
+  // Génère une silhouette sombre monochrome à partir d'une branche pour projeter son ombre sur la capsule.
   function makeShadowPart(part) {
     if (!part) return null;
     const shadow = document.createElement('canvas');
@@ -678,6 +699,7 @@
     return { canvas: shadow, x: part.x, y: part.y, w: part.w, h: part.h };
   }
 
+  // Nettoie le léger halo de la photo source puis découpe toutes les pièces articulées de la pince.
   function buildClawSprites(image) {
     const w = image.naturalWidth;
     const h = image.naturalHeight;
@@ -722,6 +744,7 @@
     return { head, decoHead, left, right, back, rod, leftShadow, rightShadow };
   }
 
+  // Cache partagé entre la pince du jeu et la pince décorative cliquable pour éviter un double découpage.
   let sharedClawSprites = null;
   function getClawSprites(image) {
     if (!sharedClawSprites && image && image.complete && image.naturalWidth) {
@@ -730,6 +753,7 @@
     return sharedClawSprites;
   }
 
+  // Dessine le chariot mobile coulissant sur le rail supérieur de la vitrine.
   function paintTrolley(ctx, x) {
     // Bague inférieure de tige et passe-câble assortis à la pince.
     box(ctx, x - 6.5, 156, 13, 5.5, 2.5, linear(ctx, x - 6.5, 156, x + 6.5, 156, ['#2b253e', '#d898be', '#e5be96', '#6fa8bc', '#262138']), '#12101d', 1);
@@ -743,6 +767,7 @@
     screw(ctx, x + 12.5, 151);
   }
 
+  // Dessine un câble spiralé irisé dynamique le long d'une courbe de Bézier qui s'étire à la descente.
   function paintCoiledCable(ctx, x0, y0, x1, y1) {
     const dx = x1 - x0;
     const dy = y1 - y0;
@@ -778,6 +803,7 @@
     }
   }
 
+  // Calcule les angles de rotation des 3 branches (asymétrie photo compensée + ajustement selon le rayon de la boule).
   function clawPose(frame) {
     const { openRest, openClosed } = clawSpec;
     const closeRatio = Math.max(0, (openRest - frame.open) / (openRest - openClosed));
@@ -791,6 +817,7 @@
     };
   }
 
+  // Dessine une pièce de la pince à l'échelle du jeu, avec rotation optionnelle autour de son pivot.
   function paintClawPart(ctx, part, graspX, graspY, pivot, angleRad = 0, offsetX = 0, offsetY = 0) {
     const { scale, anchorX, anchorY } = clawSpec;
     ctx.save();
@@ -809,6 +836,7 @@
     ctx.restore();
   }
 
+  // Passe arrière de la pince (dessinée derrière les capsules cibles) : tige, câble spiralé et branche arrière.
   function paintClawBack(ctx, frame, sprites) {
     if (!sprites) return;
     const { x, y } = frame;
@@ -832,6 +860,7 @@
     paintClawPart(ctx, sprites.back, x, graspY, backPivot, backRad, 0, -3 * closeRatio * scale);
   }
 
+  // Projette les ombres d'occlusion et de contact des branches avant, découpées sur le disque exact de la boule.
   function paintClawContactShadows(ctx, frame, sprites, capsule, cx, cy) {
     if (!sprites || !capsule || frame.split >= .95) return;
     const gripAlpha = Math.max(0, Math.min(1, (.65 - frame.open) / .58)) * (1 - frame.split);
@@ -867,6 +896,7 @@
     ctx.restore();
   }
 
+  // Repli vectoriel utilisé uniquement le temps que l'image photo finisse son décodage initial.
   function paintFallbackClaw(ctx, { x, y, open }) {
     line(ctx, x + 1, 152, x + 1, y, '#0f1c2d', 4.7);
     line(ctx, x, 151, x, y, '#a6b9d3', 1.7);
@@ -898,6 +928,7 @@
     ellipse(ctx, x, y + 14, 3.4, 3.4, '#fef595');
   }
 
+  // Passe avant de la pince (dessinée devant la capsule saisie) : chariot, branches gauche/droite puis tête sur les pivots.
   function paintClawFront(ctx, frame, sprites) {
     if (!sprites) return paintFallbackClaw(ctx, frame);
     const { x, y } = frame;
@@ -912,6 +943,7 @@
     paintClawPart(ctx, sprites.head, x, graspY);
   }
 
+  // Ajoute les reflets diagonaux de la vitre et un léger vignettage interne par-dessus la scène.
   function paintGlassReflection(ctx) {
     ctx.beginPath();
     ctx.moveTo(102, 133);
@@ -937,6 +969,8 @@
     ctx.stroke();
   }
 
+  // Compose une image complète du canvas dans l'ordre de profondeur :
+  // meuble → rangée arrière → passe arrière pince → capsules → ombres de contact → passe avant pince → éclats → vitre.
   function drawScene(ctx, cabinet, frame, clawSprites) {
     ctx.clearRect(0, 0, width, height);
     ctx.drawImage(cabinet, 0, 0, width, height);
@@ -976,16 +1010,18 @@
     ctx.restore();
   }
 
-  // Lisser l'animation et calculer la position du grappin pour chaque image.
+  // Courbe d'accélération/décélération douce (smoothstep cubique) entre deux instants.
   function ease(time, from, to) {
     const progress = (time - from) / (to - from);
     return progress * progress * (3 - 2 * progress);
   }
 
+  // Interpolation linéaire entre deux valeurs numériques.
   function mix(from, to, progress) {
     return from + (to - from) * progress;
   }
 
+  // Détermine l'état exact du grappin (x, y, ouverture, maintien, éclatement) à l'instant `time`.
   function frameAt(time, target, startX = home.x) {
     const capsule = targets[target];
     const down = capsule.y - gripOffset;
@@ -1061,16 +1097,20 @@
     }
 
     return {
+      // Replace la pince au centre en position de repos après la fermeture de la modale.
       reset() {
         position = home.x;
         frame = { ...home };
         draw();
       },
+      // Déplace horizontalement la pince en la bornant entre la première et la dernière capsule cible.
       move(delta) {
         position = Math.max(targets[0].x, Math.min(targets[targets.length - 1].x, position + delta));
         frame = {...home, x: position}; draw();
       },
+      // Renvoie l'indice de la capsule cible la plus proche de l'abscisse actuelle de la pince.
       nearest() { return targets.reduce((best,c,i) => Math.abs(c.x-position) < Math.abs(targets[best].x-position) ? i : best, 0); },
+      // Lance l'animation complète de capture sur la capsule cible et résout la promesse à l'ouverture.
       play(target, { reducedMotion, onCatch, onOpen }) {
         const startX = position;
         if (reducedMotion || !ctx || !cabinetCtx) {
@@ -1127,6 +1167,7 @@
   const complete = root.querySelector('#npv-complete');
   const replay = root.querySelector('#npv-replay');
   const restart = root.querySelector('#npv-restart');
+  // Pioche des vœux sans répétition et suivi de progression du joueur.
   let deck = [...wishes];
   let revealed = 0;
   function updateProgress() {
@@ -1134,12 +1175,14 @@
     progress.max = Math.max(1,wishes.length);
     progress.value = revealed;
   }
+  // Affiche le message final lorsque tous les vœux de la pioche ont été découverts.
   function showComplete() {
     consoleEl.hidden = true;
     status.hidden = true;
     complete.hidden = false;
     restart.focus({preventScroll:true});
   }
+  // Réinitialise la pioche et l'interface pour relancer une nouvelle partie complète.
   restart.addEventListener('click', () => {
     deck = [...wishes]; revealed = 0; lastWish = undefined;
     complete.hidden = true; consoleEl.hidden = false; left.disabled = right.disabled = catchButton.disabled = false; status.hidden = false;
@@ -1154,10 +1197,12 @@
   let soundEnabled = false;
   let audioContext;
 
+  // Tire un élément au hasard dans un tableau.
   function randomItem(items) {
     return items[Math.floor(Math.random() * items.length)];
   }
 
+  // Retire et retourne un vœu aléatoire de la pioche en évitant d'enchaîner deux fois le même.
   function pickWish() {
     if (!deck.length) return null;
     const choices = deck.length > 1 ? deck.filter((wish) => wish !== lastWish) : deck;
@@ -1197,11 +1242,13 @@
     });
   }
 
+  // Met à jour l'état accessible et le libellé du bouton audio.
   function syncSoundButton() {
     soundButton.setAttribute('aria-pressed', String(soundEnabled));
     soundLabel.textContent = soundEnabled ? 'Son activé' : 'Son coupé';
   }
 
+  // Initialise ou réactive Web Audio API uniquement suite à un geste explicite de l'utilisateur.
   soundButton.addEventListener('click', async () => {
     soundEnabled = !soundEnabled;
     syncSoundButton();
@@ -1218,6 +1265,7 @@
     }
   });
 
+  // Enveloppe un élément <audio> avec un égaliseur décoratif purement visuel.
   function audioPlayer(media) {
     const player = document.createElement('div');
     player.className = 'audio-player';
@@ -1277,6 +1325,7 @@
     return figure;
   }
 
+  // Remplit la fenêtre modale avec le vœu tiré (portrait, titre, média ou citation) puis l'ouvre.
   function openWish(wish, tone) {
     author.textContent = 'Un vœu de ' + wish.author;
     title.textContent = wish.title;
@@ -1358,6 +1407,7 @@
     dialog.close();
   });
 
+  // Ferme la modale lorsqu'on clique à l'extérieur de la carte (sur le backdrop).
   dialog.addEventListener('click', (event) => {
     if (event.target !== dialog) return;
     const bounds = dialog.getBoundingClientRect();
@@ -1382,7 +1432,7 @@
     }
   });
 
-  // Animer la fermeture de l'image décorative de la pince au clic.
+  // Remplace visuellement l'image décorative de la pince par un canvas articulé qui se referme au clic.
   (function setupDecoClaw() {
     const decoImg = root.querySelector('img.npv-claw-deco');
     if (!decoImg) return;
@@ -1394,6 +1444,7 @@
       if (!sprites) return;
       mounted = true;
 
+      // Canvas de même résolution native (599×649) héritant des règles CSS responsive de .npv-claw-deco.
       const decoCanvas = document.createElement('canvas');
       decoCanvas.className = 'npv-claw-deco npv-claw-deco-canvas';
       decoCanvas.width = clawSpec.sourceWidth;
@@ -1406,6 +1457,7 @@
       let rafId = 0;
       let resetTimer = 0;
 
+      // Dessine une pièce de la pince décorative à l'échelle 1:1 autour de son pivot réel.
       function drawPart(part, pivot, angleRad, extraY = 0) {
         dCtx.save();
         dCtx.imageSmoothingEnabled = true;
@@ -1420,6 +1472,7 @@
         dCtx.restore();
       }
 
+      // Redessine la pince pour un taux de fermeture `close` compris entre 0 (ouverte) et 1 (fermée).
       function render(close) {
         currentClose = close;
         dCtx.clearRect(0, 0, decoCanvas.width, decoCanvas.height);
@@ -1431,6 +1484,7 @@
         drawPart(sprites.decoHead);
       }
 
+      // Déclenche un cycle fermeture (0→220 ms) → maintien (220→370 ms) → réouverture (370→760 ms).
       function triggerClose() {
         cancelAnimationFrame(rafId);
         clearTimeout(resetTimer);
