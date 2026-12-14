@@ -617,6 +617,14 @@
       [222, 240], [218, 220], [220, 120], [226, 100], [246, 84], [272, 76],
       [272, 46], [282, 34], [305, 26]
     ],
+    decoHeadBounds: { x: 208, y: 0, w: 356, h: 348 },
+    decoHeadMask: [
+      [208, 0], [564, 0], [564, 244], [426, 244],
+      [412, 251], [423, 258], [429, 268], [431, 280], [427, 293], [418, 303], [406, 307], [396, 307],
+      [397, 326], [382, 336], [355, 342], [326, 344], [296, 342], [270, 334], [254, 322], [252, 305],
+      [247, 303], [236, 305], [224, 301], [216, 291], [213, 279], [216, 266], [225, 256], [236, 247],
+      [222, 240], [208, 240]
+    ],
     leftBounds: { x: 42, y: 248, w: 208, h: 328 },
     leftPivot: { x: 238, y: 280 },
     leftMask: [[0, 252], [222, 252], [246, 264], [246, 302], [218, 314], [185, 365], [185, 610], [0, 610]],
@@ -687,12 +695,21 @@
     const sx = w / clawSpec.sourceWidth;
     const sy = h / clawSpec.sourceHeight;
     const head = sliceClawPart(clean, clawSpec.headBounds, clawSpec.headMask, sx, sy);
+    const decoHead = sliceClawPart(clean, clawSpec.decoHeadBounds, clawSpec.decoHeadMask, sx, sy);
     const left = sliceClawPart(clean, clawSpec.leftBounds, clawSpec.leftMask, sx, sy);
     const right = sliceClawPart(clean, clawSpec.rightBounds, clawSpec.rightMask, sx, sy);
     const back = sliceClawPart(clean, clawSpec.backBounds, clawSpec.backMask, sx, sy);
     const rod = sliceClawPart(clean, clawSpec.rodBounds, null, sx, sy);
-    if (!head || !left || !right || !back || !rod) return null;
-    return { head, left, right, back, rod };
+    if (!head || !decoHead || !left || !right || !back || !rod) return null;
+    return { head, decoHead, left, right, back, rod };
+  }
+
+  let sharedClawSprites = null;
+  function getClawSprites(image) {
+    if (!sharedClawSprites && image && image.complete && image.naturalWidth) {
+      sharedClawSprites = buildClawSprites(image);
+    }
+    return sharedClawSprites;
   }
 
   function paintTrolley(ctx, x) {
@@ -926,7 +943,7 @@
     const ctx = canvas.getContext('2d');
     const cabinet = document.createElement('canvas');
     const cabinetCtx = cabinet.getContext('2d');
-    const clawPhoto = root.querySelector('.npv-claw-deco');
+    const clawPhoto = root.querySelector('img.npv-claw-deco');
     let clawSprites = null;
     let frame = { ...home };
     let position = home.x;
@@ -936,9 +953,9 @@
     }
 
     function loadClawSprites() {
-      if (clawSprites || !clawPhoto || !clawPhoto.complete || !clawPhoto.naturalWidth) return;
-      clawSprites = buildClawSprites(clawPhoto);
-      draw();
+      if (clawSprites || !clawPhoto) return;
+      clawSprites = getClawSprites(clawPhoto);
+      if (clawSprites) draw();
     }
 
     function resize() {
@@ -955,9 +972,8 @@
 
     if (ctx && cabinetCtx) {
       if (clawPhoto) {
-        if (clawPhoto.complete && clawPhoto.naturalWidth) {
-          clawSprites = buildClawSprites(clawPhoto);
-        } else {
+        clawSprites = getClawSprites(clawPhoto);
+        if (!clawSprites) {
           clawPhoto.addEventListener('load', loadClawSprites, { once: true });
           clawPhoto.decode?.().then(loadClawSprites, () => {});
         }
@@ -1288,4 +1304,99 @@
       catchWish();
     }
   });
+
+  // Animer la fermeture de l'image décorative de la pince au clic.
+  (function setupDecoClaw() {
+    const decoImg = root.querySelector('img.npv-claw-deco');
+    if (!decoImg) return;
+    let mounted = false;
+
+    function mount() {
+      if (mounted) return;
+      const sprites = getClawSprites(decoImg);
+      if (!sprites) return;
+      mounted = true;
+
+      const decoCanvas = document.createElement('canvas');
+      decoCanvas.className = 'npv-claw-deco npv-claw-deco-canvas';
+      decoCanvas.width = clawSpec.sourceWidth;
+      decoCanvas.height = clawSpec.sourceHeight;
+      decoCanvas.setAttribute('aria-hidden', 'true');
+      const dCtx = decoCanvas.getContext('2d');
+      if (!dCtx) return;
+
+      let currentClose = 0;
+      let rafId = 0;
+      let resetTimer = 0;
+
+      function drawPart(part, pivot, angleRad, extraY = 0) {
+        dCtx.save();
+        dCtx.imageSmoothingEnabled = true;
+        dCtx.imageSmoothingQuality = 'high';
+        if (pivot) {
+          dCtx.translate(pivot.x, pivot.y + extraY);
+          dCtx.rotate(angleRad);
+          dCtx.drawImage(part.canvas, part.x - pivot.x, part.y - pivot.y, part.w, part.h);
+        } else {
+          dCtx.drawImage(part.canvas, part.x, part.y, part.w, part.h);
+        }
+        dCtx.restore();
+      }
+
+      function render(close) {
+        currentClose = close;
+        dCtx.clearRect(0, 0, decoCanvas.width, decoCanvas.height);
+        const inwardRad = close * 19.5 * Math.PI / 180;
+        const backRad = -close * 6.5 * Math.PI / 180;
+        drawPart(sprites.back, clawSpec.backPivot, backRad, -4 * close);
+        drawPart(sprites.left, clawSpec.leftPivot, -inwardRad);
+        drawPart(sprites.right, clawSpec.rightPivot, inwardRad);
+        drawPart(sprites.decoHead);
+      }
+
+      function triggerClose() {
+        cancelAnimationFrame(rafId);
+        clearTimeout(resetTimer);
+        playCue([[466, 0, .07], [370, .05, .11]]);
+
+        if (reducedMotion.matches) {
+          render(.92);
+          resetTimer = setTimeout(() => render(0), 240);
+          return;
+        }
+
+        const startClose = currentClose;
+        let startedAt;
+        function tick(now) {
+          startedAt ??= now;
+          const elapsed = now - startedAt;
+          if (elapsed < 220) {
+            render(mix(startClose, 1, ease(elapsed, 0, 220)));
+            rafId = requestAnimationFrame(tick);
+          } else if (elapsed < 370) {
+            render(1);
+            rafId = requestAnimationFrame(tick);
+          } else if (elapsed < 760) {
+            render(mix(1, 0, ease(elapsed, 370, 760)));
+            rafId = requestAnimationFrame(tick);
+          } else {
+            render(0);
+            rafId = 0;
+          }
+        }
+        rafId = requestAnimationFrame(tick);
+      }
+
+      render(0);
+      decoCanvas.addEventListener('click', triggerClose);
+      decoImg.insertAdjacentElement('afterend', decoCanvas);
+      decoImg.hidden = true;
+    }
+
+    mount();
+    if (!mounted) {
+      decoImg.addEventListener('load', mount, { once: true });
+      decoImg.decode?.().then(mount, () => {});
+    }
+  })();
 })();
