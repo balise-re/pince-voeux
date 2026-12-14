@@ -249,8 +249,6 @@
     line(ctx, 122, 33, 459, 33, linear(ctx, 122, 33, 459, 33, ['#e6c7ea9a', '#f0d8b290', '#96dcd490', '#b7a6f280']), 1.6);
     line(ctx, 486, 62, 486, 478, '#0c0a1699', 1.6);
     line(ctx, 489, 64, 489, 476, '#e6cef554', 1);
-    star(ctx, 475, 228, 12, '#f7e5f896');
-    star(ctx, 476, 247, 4.2, '#b9ece6b8');
 
     // Cadre extérieur en chrome irisé (spectre de la pince photo).
     ctx.save();
