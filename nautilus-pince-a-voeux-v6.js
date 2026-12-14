@@ -83,18 +83,18 @@
 
   const pile = [
     { x: 111, y: 364, radius: 29, color: colors.orange, angle: -.29 },
-    { x: 165, y: 379, radius: 32, color: colors.lilac, angle: .24 },
+    { x: 165, y: 379, radius: 32, color: colors.lilac, angle: .24, transparent: true },
     { x: 224, y: 373, radius: 31, color: colors.green, angle: -.28 },
-    { x: 285, y: 378, radius: 32, color: colors.pink, angle: .32 },
+    { x: 285, y: 378, radius: 32, color: colors.pink, angle: .32, transparent: true },
     { x: 347, y: 375, radius: 35, color: colors.orange, angle: -.18 },
-    { x: 409, y: 375, radius: 34, color: colors.lime, angle: .24 }
+    { x: 409, y: 375, radius: 34, color: colors.lime, angle: .24, transparent: true }
   ];
 
   const targets = [
     { x: 136, y: 324, radius: 33, color: colors.pink, angle: -.32 },
-    { x: 218, y: 334, radius: 35, color: colors.lime, angle: .24 },
+    { x: 218, y: 334, radius: 35, color: colors.lime, angle: .24, transparent: true },
     { x: 302, y: 321, radius: 36, color: colors.lilac, angle: -.33 },
-    { x: 385, y: 334, radius: 34, color: colors.blue, angle: .29 }
+    { x: 385, y: 334, radius: 34, color: colors.blue, angle: .29, transparent: true }
   ];
 
   const timeline = { aligned: 560, lowered: 1140, caught: 1370, raised: 2010, centered: 2430, revealed: 3010 };
@@ -266,7 +266,67 @@
     screw(ctx, 437, 65);
   }
 
-  function paintBall(ctx, radius, color) {
+  function paintTransparentBall(ctx, radius, color) {
+    const [light, bright, mid, deep] = color;
+    const glass = ctx.createRadialGradient(-radius * .38, -radius * .49, radius * .02, 0, 0, radius * 1.05);
+    glass.addColorStop(0, '#ffffff38');
+    glass.addColorStop(.38, bright + '48');
+    glass.addColorStop(.78, mid + '40');
+    glass.addColorStop(1, deep + '8a');
+    ellipse(ctx, 0, 0, radius, radius, glass);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.clip();
+
+    // A small illustrated greeting card sits behind the transparent glass.
+    const cardWidth = radius * 1.12;
+    const cardHeight = radius * .92;
+    const cardLeft = -cardWidth / 2;
+    const cardTop = -cardHeight / 2;
+    ctx.save();
+    ctx.shadowColor = '#101a3c70';
+    ctx.shadowBlur = radius * .12;
+    box(ctx, cardLeft, cardTop, cardWidth, cardHeight, radius * .08, '#fff9e9f2', '#ffffff', .8);
+    ctx.restore();
+
+    ctx.fillStyle = '#e9a6bd';
+    ctx.beginPath();
+    ctx.moveTo(cardLeft + cardWidth * .72, cardTop);
+    ctx.lineTo(cardLeft + cardWidth, cardTop);
+    ctx.lineTo(cardLeft + cardWidth, cardTop + cardHeight * .28);
+    ctx.closePath();
+    ctx.fill();
+
+    star(ctx, -radius * .23, -radius * .08, radius * .12, '#e9a6bd');
+    ctx.fillStyle = deep;
+    ctx.font = `700 ${Math.max(4, radius * .14)}px Arial, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('VŒU', radius * .14, -radius * .11);
+    line(ctx, -cardWidth * .28, cardHeight * .17, cardWidth * .28, cardHeight * .17, '#657d9a9c', Math.max(.6, radius * .025));
+    line(ctx, -cardWidth * .28, cardHeight * .31, cardWidth * .16, cardHeight * .31, '#657d9a70', Math.max(.5, radius * .02));
+
+    ellipse(ctx, 0, 0, radius, radius,
+      radial(ctx, -radius * .32, -radius * .38, radius * 1.1, ['#ffffff0c', bright + '20', deep + '35']));
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 1, 0, Math.PI * 2);
+    ctx.lineWidth = Math.max(1, radius * .045);
+    ctx.strokeStyle = '#e8f7ffe0';
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, radius - 3, Math.PI * 1.08, Math.PI * 1.52);
+    ctx.lineCap = 'round';
+    ctx.lineWidth = Math.max(1.5, radius * .075);
+    ctx.strokeStyle = light;
+    ctx.stroke();
+    ellipse(ctx, -radius * .38, -radius * .48, radius * .13, radius * .07, '#ffffffdf');
+    ellipse(ctx, radius * .42, -radius * .32, radius * .045, radius * .045, '#ffffffdc');
+    ctx.restore();
+  }
+
+  function paintOpaqueBall(ctx, radius, color) {
     const [light, bright, mid, deep] = color;
     const gradient = ctx.createRadialGradient(-radius * .38, -radius * .49, radius * .02, 0, 0, radius * 1.05);
     gradient.addColorStop(0, light);
@@ -315,8 +375,16 @@
     ellipse(ctx, radius * .45, -radius * .39, 1.4, 1.4, '#fffdebd8');
   }
 
+  function paintBall(ctx, radius, color, transparent) {
+    if (transparent) {
+      paintTransparentBall(ctx, radius, color);
+    } else {
+      paintOpaqueBall(ctx, radius, color);
+    }
+  }
+
   function paintCapsule(ctx, capsule, { x = capsule.x, y = capsule.y, split = 0 } = {}) {
-    const { radius, color, angle } = capsule;
+    const { radius, color, angle, transparent } = capsule;
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(angle * (1 - split * .5));
@@ -330,12 +398,12 @@
         ctx.beginPath();
         ctx.rect(-radius - 2, direction < 0 ? -radius - 2 : 2, radius * 2 + 4, radius + 3);
         ctx.clip();
-        paintBall(ctx, radius, color);
+        paintBall(ctx, radius, color, transparent);
         ctx.restore();
       }
       return ctx.restore();
     }
-    paintBall(ctx, radius, color);
+    paintBall(ctx, radius, color, transparent);
     ctx.restore();
   }
 
