@@ -174,26 +174,44 @@ body{background:#09132e;}
 #nautilus-pince .npv-start-icon{display:inline-flex;width:14px;height:14px;flex:none;transition:transform .18s ease;}
 #nautilus-pince .npv-start-button:hover .npv-start-icon{transform:translateX(3px);}
 
-/* Écran de jeu : machine centrée et agrandie + bandeau HUD compact. */
-#nautilus-pince[data-screen="game"] .greeting{padding:clamp(10px,1.5dvh,22px) clamp(16px,3vw,48px) clamp(12px,1.8dvh,24px);gap:clamp(6px,1dvh,12px);}
-#nautilus-pince .stage{container-type:inline-size;align-self:center;margin:0 auto;width:min(100%,max(340px,min(820px,calc((100dvh - 235px) * .955))));}
-#nautilus-pince .npv-stick::before{width:clamp(20px,6.5cqw,52px);}
-#nautilus-pince .npv-direction{font-size:clamp(14px,3.85cqw,30px);}
-#nautilus-pince .npv-console .npv-grab{font-size:clamp(15px,4.4cqw,34px);}
-@keyframes npv-game-enter{from{opacity:0;transform:translateY(18px) scale(.97)}to{opacity:1;transform:translateY(0) scale(1)}}
-#nautilus-pince[data-screen="game"] .stage{animation:npv-game-enter .38s cubic-bezier(.22,1,.36,1) both;}
-#nautilus-pince[data-screen="game"] .controls{animation:npv-game-enter .42s .06s cubic-bezier(.22,1,.36,1) both;}
-#nautilus-pince .controls{align-self:center;width:min(100%,760px);margin:0 auto;padding:0 8px 4px;text-align:center;}
-#nautilus-pince .npv-hud{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 22px;padding:9px 20px;border-radius:999px;background:rgba(14,14,32,.72);border:1px solid #ffffff28;backdrop-filter:blur(10px);}
-#nautilus-pince .npv-hud .status{margin:0;min-height:0;font-size:14px;color:#b0f0ee;}
-#nautilus-pince .npv-hud .npv-progress{display:flex;align-items:center;gap:12px;max-width:none;margin:0;font-size:13px;color:#edf1ff;}
-#nautilus-pince .npv-hud .npv-progress progress{width:clamp(110px,18vw,170px);margin:0;}
-#nautilus-pince .controls .npv-command-help{max-width:700px;margin:8px auto 0;font-size:13px;color:#f3f1ff;text-shadow:0 1px 8px rgba(10,8,28,.85);}
-#nautilus-pince .controls:has(#npv-complete:not([hidden])) .npv-command-help{display:none;}
-#nautilus-pince .npv-complete{margin:12px auto 0;max-width:440px;}
-/* Feu d'artifice plein écran en fusion lumineuse lors de la capture d'une capsule. */
-#nautilus-pince .npv-fireworks{position:absolute;inset:0;width:100%;height:100%;z-index:6;pointer-events:none;mix-blend-mode:screen;}
+/* Écran de jeu : machine pleine page, vitrine transparente et pupitre réaliste. */
+#nautilus-pince .site-header,#nautilus-pince .npv-credit{position:relative;z-index:7;}
+#nautilus-pince .greeting{position:relative;z-index:2;}
+#nautilus-pince .npv-fireworks{position:absolute;inset:0;width:100%;height:100%;z-index:1;pointer-events:none;mix-blend-mode:screen;}
 #nautilus-pince .wish-dialog::backdrop{background:rgba(10,8,28,.62);backdrop-filter:blur(4px);}
+
+#nautilus-pince[data-screen="game"]{height:100dvh;min-height:540px;}
+#nautilus-pince[data-screen="game"] .greeting{flex:1 1 0;min-height:0;width:100%;padding:0;gap:0;background:transparent;}
+#nautilus-pince[data-screen="game"] .stage{position:relative;width:100%;height:100%;max-width:none;aspect-ratio:auto;margin:0;align-self:stretch;container-type:normal;}
+#nautilus-pince[data-screen="game"] .stage canvas{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;}
+@keyframes npv-game-enter{from{opacity:0}to{opacity:1}}
+#nautilus-pince[data-screen="game"] .stage{animation:npv-game-enter .34s ease-out both;}
+#nautilus-pince[data-screen="game"] .controls{animation:npv-game-enter .38s .04s ease-out both;}
+
+/* Pupitre matériel réaliste aligné sur la baie du canvas. */
+#nautilus-pince .npv-console{position:absolute;left:50%;right:auto;top:auto;bottom:calc(var(--npv-deck-h,180px) * .42);transform:translateX(-50%);width:min(calc(100% - var(--npv-side-w,28px) * 2 - 28px),440px);height:clamp(60px,calc(var(--npv-deck-h,180px) * .45),86px);display:flex;align-items:center;justify-content:space-around;gap:14px;z-index:5;}
+#nautilus-pince .npv-console button{flex:0 1 28%;min-width:56px;min-height:48px;}
+#nautilus-pince .npv-lever{height:100%;isolation:isolate;}
+#nautilus-pince .npv-lever::before{content:'';position:absolute;left:50%;bottom:7%;width:clamp(42px,8vw,56px);height:24%;transform:translateX(-50%);border-radius:50%;background:radial-gradient(ellipse at 50% 35%,#3f3959 0%,#1d192c 55%,#0c0a16 100%);border:1px solid #d4c4ea99;box-shadow:inset 0 1px 1px #ffffff70,0 0 0 3px #141122e6,0 5px 10px rgba(0,0,0,.65);z-index:-1;}
+#nautilus-pince .npv-stick{position:absolute;bottom:19%;width:11px;height:56%;border-radius:6px;transform-origin:50% 100%;background:linear-gradient(90deg,#181524 0%,#d8dce8 20%,#ffffff 40%,#8478a8 64%,#68bfd2 82%,#1a1628 100%);box-shadow:0 2px 6px rgba(0,0,0,.6);transition:transform .12s;}
+#nautilus-pince .npv-stick::before{content:'';position:absolute;left:50%;top:-34%;width:clamp(26px,4.4vh,36px);aspect-ratio:1;transform:translateX(-50%);border-radius:50%;background:radial-gradient(circle at 28% 24%,#ffffff 0%,#fff2fa 13%,#e499ca 32%,#e4be8a 50%,#74d2c6 69%,#6d64c8 86%,#1b172c 100%);box-shadow:inset -2px -4px 7px rgba(14,10,28,.72),inset 2px 2px 4px rgba(255,255,255,.78),0 5px 12px rgba(4,4,14,.75);border:1px solid #fff4fc99;}
+#nautilus-pince .npv-direction{position:absolute;top:24%;font-size:clamp(15px,2.2vh,20px);color:#f3ebfc;text-shadow:0 1px 4px #080712;}
+#nautilus-pince #npv-left .npv-direction{left:4%;}
+#nautilus-pince #npv-right .npv-direction{right:4%;}
+#nautilus-pince .npv-console .npv-grab{flex:0 0 clamp(84px,24%,112px);height:clamp(46px,76%,62px);border-radius:999px;background:radial-gradient(ellipse at 50% 22%,#ffffff 0%,#fae6f2 24%,#dc95c4 48%,#e5be8a 68%,#7ed4c8 84%,#8f7fd8 100%);color:#191529;border:2px solid #221d33;box-shadow:inset 0 2px 2px #ffffffeb,inset 0 -4px 6px rgba(34,25,58,.52),0 0 0 3px #12101ee6,0 5px 0 #171326,0 9px 18px rgba(4,4,14,.72);font-family:"8 Heavy","Aller",Arial,sans-serif;font-weight:900;font-size:clamp(16px,2.4vh,21px);letter-spacing:.03em;text-shadow:0 1px 0 #ffffff99;}
+#nautilus-pince .npv-console .npv-grab:hover{filter:brightness(1.07);}
+#nautilus-pince .npv-console .npv-grab:active{transform:translateY(3px);box-shadow:inset 0 2px 3px rgba(24,18,40,.48),0 0 0 3px #12101ee6,0 2px 0 #171326,0 4px 8px rgba(4,4,14,.65);}
+
+/* Bandeau HUD et aide intégrés au bas du pupitre + carte de fin flottante. */
+#nautilus-pince[data-screen="game"] .controls{position:absolute;left:0;right:0;bottom:0;height:calc(var(--npv-deck-h,180px) * .42);width:100%;max-width:none;margin:0;padding:0 calc(var(--npv-side-w,24px) + 12px) 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;z-index:6;text-align:center;pointer-events:none;}
+#nautilus-pince[data-screen="game"] .controls > *{pointer-events:auto;}
+#nautilus-pince .npv-hud{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 18px;padding:5px 16px;border-radius:999px;background:rgba(10,10,24,.68);border:1px solid #ffffff26;backdrop-filter:blur(10px);}
+#nautilus-pince .npv-hud .status{margin:0;min-height:0;font-size:13px;color:#b0f0ee;}
+#nautilus-pince .npv-hud .npv-progress{display:flex;align-items:center;gap:10px;max-width:none;margin:0;font-size:12.5px;color:#edf1ff;}
+#nautilus-pince .npv-hud .npv-progress progress{width:clamp(100px,15vw,160px);height:7px;margin:0;}
+#nautilus-pince .controls .npv-command-help{max-width:720px;margin:0;font-size:12.5px;color:#f3f1ff;text-shadow:0 1px 8px rgba(10,8,28,.85);}
+#nautilus-pince .controls:has(#npv-complete:not([hidden])) .npv-command-help{display:none;}
+#nautilus-pince[data-screen="game"] .npv-complete{position:absolute;left:50%;bottom:calc(var(--npv-deck-h,180px) + 28px);transform:translateX(-50%);width:min(calc(100% - 32px),440px);margin:0;background:rgba(16,14,38,.86);border:1px solid #ffffff30;backdrop-filter:blur(14px);box-shadow:0 24px 64px rgba(0,0,0,.55);z-index:8;}
 
 @media (max-width:760px){
   #nautilus-pince .greeting{display:flex;flex-direction:column;align-items:center;justify-content:center;}
@@ -203,11 +221,14 @@ body{background:#09132e;}
   #nautilus-pince .npv-live-year{font-size:clamp(64px,min(24cqw,16dvh),132px);margin:0 0 10px;}
   #nautilus-pince .npv-live-headline{font-size:clamp(26px,min(8.6cqw,6dvh),48px);}
   #nautilus-pince .npv-start-button{width:min(100%,300px);padding:14px 28px;}
-  #nautilus-pince[data-screen="game"] .greeting{padding:10px 10px 18px;}
-  #nautilus-pince .stage{width:min(100%,max(300px,min(640px,calc((100dvh - 245px) * .955))));}
-  #nautilus-pince .npv-hud{border-radius:16px;padding:10px 16px;gap:6px 14px;}
-  #nautilus-pince .npv-hud .npv-progress{flex-direction:column;gap:6px;}
-  #nautilus-pince .npv-hud .npv-progress progress{width:min(220px,64vw);}
+  #nautilus-pince[data-screen="game"] .greeting{padding:0;}
+  #nautilus-pince[data-screen="game"] .stage{width:100%;height:100%;}
+  #nautilus-pince .npv-console{bottom:calc(var(--npv-deck-h,174px) * .46);height:calc(var(--npv-deck-h,174px) * .43);width:min(calc(100% - 36px),360px);gap:10px;}
+  #nautilus-pince[data-screen="game"] .controls{height:calc(var(--npv-deck-h,174px) * .44);padding:0 12px 4px;}
+  #nautilus-pince .npv-hud{border-radius:14px;padding:6px 12px;gap:4px 10px;}
+  #nautilus-pince .npv-hud .npv-progress{flex-direction:column;gap:4px;}
+  #nautilus-pince .npv-hud .npv-progress progress{width:min(200px,60vw);}
+  #nautilus-pince .npv-keyhelp,#nautilus-pince .controls .npv-command-help{display:none;}
 }
 @container (max-width:760px){
   #nautilus-pince .greeting{display:flex;flex-direction:column;align-items:center;justify-content:center;}
@@ -217,10 +238,13 @@ body{background:#09132e;}
   #nautilus-pince .npv-live-year{font-size:clamp(64px,min(24cqw,16dvh),132px);margin:0 0 10px;}
   #nautilus-pince .npv-live-headline{font-size:clamp(26px,min(8.6cqw,6dvh),48px);}
   #nautilus-pince .npv-start-button{width:min(100%,300px);padding:14px 28px;}
-  #nautilus-pince[data-screen="game"] .greeting{padding:10px 10px 18px;}
-  #nautilus-pince .stage{width:min(100%,max(300px,min(640px,calc((100dvh - 245px) * .955))));}
-  #nautilus-pince .npv-hud{border-radius:16px;padding:10px 16px;gap:6px 14px;}
-  #nautilus-pince .npv-hud .npv-progress{flex-direction:column;gap:6px;}
-  #nautilus-pince .npv-hud .npv-progress progress{width:min(220px,64vw);}
+  #nautilus-pince[data-screen="game"] .greeting{padding:0;}
+  #nautilus-pince[data-screen="game"] .stage{width:100%;height:100%;}
+  #nautilus-pince .npv-console{bottom:calc(var(--npv-deck-h,174px) * .46);height:calc(var(--npv-deck-h,174px) * .43);width:min(calc(100% - 36px),360px);gap:10px;}
+  #nautilus-pince[data-screen="game"] .controls{height:calc(var(--npv-deck-h,174px) * .44);padding:0 12px 4px;}
+  #nautilus-pince .npv-hud{border-radius:14px;padding:6px 12px;gap:4px 10px;}
+  #nautilus-pince .npv-hud .npv-progress{flex-direction:column;gap:4px;}
+  #nautilus-pince .npv-hud .npv-progress progress{width:min(200px,60vw);}
+  #nautilus-pince .npv-keyhelp,#nautilus-pince .controls .npv-command-help{display:none;}
 }
 

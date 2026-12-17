@@ -64,16 +64,9 @@
     }
   ];
 
-  // Coordonnées logiques du canvas (ratio 548×574) et palettes partagées.
-  const width = 548;
-  const height = 574;
-  // Position de repos de la pince : centrée en haut, branches ouvertes, aucune capsule saisie.
-  const home = { x: 261, y: 189, open: .86, target: -1, held: false, split: 0 };
-  // Zone vitrée à l'intérieur de laquelle sont découpés (clip) les capsules et le grappin.
-  const window = { x: 85, y: 133, width: 351, height: 282, radius: 17 };
-  // Dégradés chrome/titane irisé échantillonnés sur la photo de la pince.
+  // Palettes chrome/titane irisé échantillonnées sur la photo de la pince.
   const chrome = ['#28233a', '#a2abe1', '#d27fad', '#ce9262', '#6495c4', '#4d8f79', '#a388e8', '#2a243d'];
-  const prismTrim = ['#342b47', '#a2abe1', '#d27fad', '#e4b69f', '#b5a851', '#4f947e', '#6495c4', '#9870db', '#dd99c4', '#2e2640'];
+  const prismTrim = ['#2a233d', '#a6aee4', '#f3cfe7', '#e4b69f', '#65c4b8', '#6885cf', '#a388e8', '#dd99c4', '#262038'];
 
   // Palettes des capsules : [reflet clair, teinte vive, ton moyen, ombre profonde, reflet Fresnel opposé].
   const colors = {
@@ -85,28 +78,71 @@
     green: ['#ebfff9', '#6fd8c4', '#3f8490', '#162436', '#c892e8']
   };
 
-  // Rangée arrière de capsules décoratives posées sur le fond de la vitrine.
-  const pile = [
-    { x: 111, y: 364, radius: 29, color: colors.orange, angle: -.29 },
-    { x: 165, y: 379, radius: 32, color: colors.lilac, angle: .24, transparent: true },
-    { x: 224, y: 373, radius: 31, color: colors.green, angle: -.28 },
-    { x: 285, y: 378, radius: 32, color: colors.pink, angle: .32, transparent: true },
-    { x: 347, y: 375, radius: 35, color: colors.orange, angle: -.18 },
-    { x: 409, y: 375, radius: 34, color: colors.lime, angle: .24, transparent: true }
-  ];
-
-  // Rangée avant : les 4 capsules atteignables par le grappin (alternance opaques / transparentes).
-  const targets = [
-    { x: 136, y: 324, radius: 33, color: colors.pink, angle: -.32 },
-    { x: 218, y: 334, radius: 35, color: colors.lime, angle: .24, transparent: true },
-    { x: 302, y: 321, radius: 36, color: colors.lilac, angle: -.33 },
-    { x: 385, y: 334, radius: 34, color: colors.blue, angle: .29, transparent: true }
-  ];
-
   // Chronologie (en ms) des étapes d'une capture complète : alignement → descente → saisie → remontée → centrage → ouverture.
   const timeline = { aligned: 560, lowered: 1140, caught: 1370, raised: 2010, centered: 2430, revealed: 3010 };
-  // Décalage vertical entre l'ordonnée y du grappin et le centre de la capsule tenue entre les branches.
-  const gripOffset = 66;
+
+  function clamp(value, min, max) {
+    return Math.max(min, Math.min(max, value));
+  }
+
+  // Calcule la géométrie complète de la machine pleine page selon la taille du viewport.
+  function computeLayout(W, H) {
+    const compact = W <= 760;
+    const sideW = Math.round(clamp(W * (compact ? .034 : .028), compact ? 12 : 24, 46));
+    const topH = Math.round(clamp(H * (compact ? .085 : .095), 52, 82));
+    const deckH = Math.round(clamp(H * (compact ? .255 : .235), compact ? 158 : 162, 212));
+    const win = {
+      x: sideW,
+      y: topH,
+      width: Math.max(160, W - sideW * 2),
+      height: Math.max(200, H - topH - deckH),
+      radius: compact ? 14 : 20
+    };
+    const floorH = Math.round(clamp(win.height * .22, 62, 132));
+    const floorY = win.y + win.height - floorH;
+    const railY = win.y + Math.round(clamp(win.height * .045, 16, 28));
+    const unit = clamp(Math.min(win.height / 365, win.width / 380), .78, 1.55);
+    const clawScale = .215 * unit;
+    const gripOffset = Math.round(66 * unit);
+    const homeY = Math.round(railY + 42 * unit);
+    const homeX = Math.round(win.x + win.width / 2);
+
+    const targetCount = win.width >= 980 ? 7 : (win.width >= 620 ? 5 : 4);
+    const targetPalettes = [colors.pink, colors.lime, colors.lilac, colors.blue, colors.green, colors.orange, colors.pink];
+    const targetRadii = [33, 35, 36, 34, 35, 33, 34];
+    const targetAngles = [-.32, .24, -.33, .29, -.26, .27, -.22];
+    const innerPad = Math.round(clamp(win.width * .12, 46 * unit, 132));
+    const span = Math.max(40, win.width - innerPad * 2);
+    const targets = Array.from({ length: targetCount }, (_, i) => {
+      const t = targetCount > 1 ? i / (targetCount - 1) : .5;
+      return {
+        x: Math.round(win.x + innerPad + span * t),
+        y: Math.round(floorY + floorH * .34 + (i % 2 ? 4 : -4) * unit),
+        radius: Math.round(targetRadii[i % targetRadii.length] * unit),
+        color: targetPalettes[i % targetPalettes.length],
+        angle: targetAngles[i % targetAngles.length],
+        transparent: i % 2 === 1
+      };
+    });
+
+    const pileCount = Math.max(6, Math.round(win.width / (64 * unit)));
+    const pilePalettes = [colors.orange, colors.lilac, colors.green, colors.pink, colors.blue, colors.lime];
+    const pilePad = Math.round(clamp(win.width * .07, 28 * unit, 76));
+    const pileSpan = Math.max(40, win.width - pilePad * 2);
+    const pile = Array.from({ length: pileCount }, (_, i) => {
+      const t = pileCount > 1 ? i / (pileCount - 1) : .5;
+      return {
+        x: Math.round(win.x + pilePad + pileSpan * t),
+        y: Math.round(floorY + floorH * .66 + (i % 2 ? 3 : -4) * unit),
+        radius: Math.round((30 + (i % 3) * 2) * unit),
+        color: pilePalettes[i % pilePalettes.length],
+        angle: (i % 2 ? .25 : -.27),
+        transparent: i % 2 === 1
+      };
+    });
+
+    return { W, H, compact, sideW, topH, deckH, win, floorH, floorY, railY, unit, clawScale, gripOffset, homeX, homeY, targets, pile };
+  }
 
   // Primitives utilitaires Canvas 2D (dégradés, formes arrondies, traits, étoiles).
   function linear(ctx, x1, y1, x2, y2, colors) {
@@ -202,196 +238,278 @@
     ellipse(ctx, x - .7, y - .8, .7, .55, '#fff6fc9e');
   }
 
+  // Motif de brossage anisotrope 128×128 (horizontal ou vertical) pour un rendu titane réaliste.
+  let brushedHCanvas = null;
+  let brushedVCanvas = null;
+
+  function getBrushedMetal(ctx, vertical = false) {
+    let cached = vertical ? brushedVCanvas : brushedHCanvas;
+    if (!cached) {
+      const tile = document.createElement('canvas');
+      tile.width = 128;
+      tile.height = 128;
+      const bCtx = tile.getContext('2d');
+      if (bCtx) {
+        let seed = vertical ? 42817 : 91373;
+        for (let i = 0; i < 128; i++) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const v = (seed >>> 24) & 255;
+          const alpha = ((Math.abs(v - 128) / 128) * .085).toFixed(3);
+          bCtx.fillStyle = v > 128 ? `rgba(255,248,255,${alpha})` : `rgba(8,6,18,${alpha})`;
+          if (vertical) bCtx.fillRect(i, 0, 1, 128);
+          else bCtx.fillRect(0, i, 128, 1);
+        }
+        if (vertical) brushedVCanvas = tile;
+        else brushedHCanvas = tile;
+        cached = tile;
+      }
+    }
+    return cached ? ctx.createPattern(cached, 'repeat') : null;
+  }
+
+  // Dessine une vis usinée à empreinte creuse inspirée des rivets de la pince photo.
+  function screw(ctx, x, y, r = 3.8) {
+    ellipse(ctx, x, y + .6, r * 1.15, r * 1.15, 'rgba(4,4,12,.72)');
+    ellipse(ctx, x, y, r, r, '#12101d');
+    ellipse(ctx, x, y, r * .82, r * .82, linear(ctx, x - r, y - r, x + r, y + r, ['#f5e6f8', '#b8b0da', '#4c4666', '#211d30']));
+    ellipse(ctx, x, y, r * .44, r * .44, '#13101e');
+    ellipse(ctx, x - r * .22, y - r * .24, r * .22, r * .17, 'rgba(255,248,255,.78)');
+  }
+
   // Restreint le dessin à l'intérieur arrondi de la vitrine.
-  function insideGlass(ctx) {
+  function insideGlass(ctx, win) {
     ctx.beginPath();
-    ctx.roundRect(window.x, window.y, window.width, window.height, window.radius);
+    ctx.roundRect(win.x, win.y, win.width, win.height, win.radius);
     ctx.clip();
   }
 
-  // Dessine le meuble statique de la machine dans un canvas hors-écran mis en cache (repeint uniquement au resize).
-  function paintCabinet(ctx) {
+  // Dessine le châssis métallique pleine page avec vitrine transparente sur le ciel étoilé.
+  function paintCabinet(ctx, layout) {
+    const { W, H, compact, sideW, topH, deckH, win, floorH, floorY, railY, unit } = layout;
     const grain = getMetalGrain(ctx);
+    const brushH = getBrushedMetal(ctx, false);
+    const brushV = getBrushedMetal(ctx, true);
 
+    ctx.clearRect(0, 0, W, H);
+
+    // 1. Retours 3D intérieurs de la vitrine (le centre reste totalement transparent).
     ctx.save();
-    ctx.translate(267, 539);
-    ctx.scale(1, .17);
-    ellipse(ctx, 0, 0, 247, 247, radial(ctx, 0, 0, 247, ['#080712e6', '#100d20b8', '#100d2000']));
+    insideGlass(ctx, win);
+    const jamb = clamp(sideW * .48, 10, 22);
+    const soffit = clamp(topH * .24, 12, 20);
+
+    // Montants latéraux inclinés en perspective + liserés néon doux.
+    ctx.fillStyle = linear(ctx, win.x, 0, win.x + jamb, 0, ['rgba(12,10,24,.78)', 'rgba(42,35,68,.38)', 'rgba(18,16,34,0)']);
+    ctx.fillRect(win.x, win.y, jamb, win.height);
+    ctx.fillStyle = linear(ctx, win.x + win.width, 0, win.x + win.width - jamb, 0, ['rgba(12,10,24,.78)', 'rgba(42,35,68,.38)', 'rgba(18,16,34,0)']);
+    ctx.fillRect(win.x + win.width - jamb, win.y, jamb, win.height);
+
+    // Éclairage zénithal doux sous le fronton.
+    ctx.fillStyle = linear(ctx, 0, win.y, 0, win.y + soffit * 2.4, ['rgba(10,10,24,.64)', 'rgba(54,48,96,.18)', 'rgba(20,18,40,0)']);
+    ctx.fillRect(win.x, win.y, win.width, soffit * 2.4);
+    ellipse(ctx, win.x + win.width * .28, win.y + 4, win.width * .24, 28,
+      radial(ctx, win.x + win.width * .28, win.y + 4, win.width * .24, ['rgba(246,192,232,.18)', 'rgba(246,192,232,0)']));
+    ellipse(ctx, win.x + win.width * .72, win.y + 4, win.width * .24, 28,
+      radial(ctx, win.x + win.width * .72, win.y + 4, win.width * .24, ['rgba(154,234,232,.16)', 'rgba(154,234,232,0)']));
+
+    // Colonnes LED latérales très fines encadrant la vitrine.
+    line(ctx, win.x + 6, win.y + 18, win.x + 6, floorY - 8,
+      linear(ctx, 0, win.y, 0, floorY, ['rgba(242,182,226,.05)', 'rgba(242,182,226,.45)', 'rgba(148,230,228,.35)', 'rgba(163,136,232,.08)']), 1.8);
+    line(ctx, win.x + win.width - 6, win.y + 18, win.x + win.width - 6, floorY - 8,
+      linear(ctx, 0, win.y, 0, floorY, ['rgba(154,228,234,.05)', 'rgba(154,228,234,.45)', 'rgba(226,162,216,.35)', 'rgba(163,136,232,.08)']), 1.8);
+
+    // 2. Tablette vitrée fumée semi-transparente (laisse voir les étoiles et feux d'artifice).
+    ctx.fillStyle = linear(ctx, 0, floorY, 0, win.y + win.height, ['rgba(10,12,30,.22)', 'rgba(14,11,34,.36)', 'rgba(18,12,38,.52)']);
+    ctx.fillRect(win.x, floorY, win.width, floorH + 2);
+    const gridSteps = Math.max(8, Math.round(win.width / 82));
+    const cxWin = win.x + win.width * .5;
+    for (let i = 1; i < gridSteps; i++) {
+      const gx = win.x + (win.width * i) / gridSteps;
+      line(ctx, gx, floorY + 2, cxWin + (gx - cxWin) * 1.18, win.y + win.height, 'rgba(218,210,255,.07)', 1);
+    }
+    line(ctx, win.x + 2, floorY + .5, win.x + win.width - 2, floorY + .5,
+      linear(ctx, win.x, floorY, win.x + win.width, floorY, ['rgba(244,210,242,.22)', 'rgba(164,240,236,.52)', 'rgba(208,194,250,.5)', 'rgba(244,210,242,.22)']), 1.4);
+    line(ctx, win.x + 4, floorY + 2.2, win.x + win.width - 4, floorY + 2.2, 'rgba(8,6,18,.38)', 1.2);
+
+    // 3. Double portique supérieur en titane usiné + supports boulonnés.
+    const railX = win.x + 6;
+    const railW = win.width - 12;
+    const railH = Math.round(11 * unit);
+    const backRailY = railY - Math.round(6 * unit);
+    box(ctx, railX, backRailY, railW, Math.max(4, Math.round(4.5 * unit)), 2,
+      linear(ctx, 0, backRailY, 0, backRailY + 5, ['#161322', '#8f84b4', '#2b2440']), '#0c0a16', .8);
+
+    box(ctx, railX, railY, railW, railH, Math.round(4.5 * unit),
+      linear(ctx, 0, railY, 0, railY + railH, ['#171424', '#f2ebfe', '#b996df', '#566088', '#c88f68', '#12101d']), '#0c0a16', 1);
+    box(ctx, railX, railY, railW, railH, Math.round(4.5 * unit),
+      linear(ctx, railX, railY, railX + railW, railY, ['#a2abe130', '#d27fad38', '#e4b69f30', '#58a89a38', '#9870db38', '#d27fad28']));
+    line(ctx, railX + 4, railY + railH * .24, railX + railW - 4, railY + railH * .24, 'rgba(255,248,255,.72)', 1.25);
+
+    const brkW = Math.round(11 * unit);
+    const brkH = Math.round(22 * unit);
+    box(ctx, railX - 2, railY - 6 * unit, brkW, brkH, 3, linear(ctx, railX, railY, railX + brkW, railY + brkH, ['#463c62', '#1b172a']), '#0c0a16', 1);
+    box(ctx, railX + railW - brkW + 2, railY - 6 * unit, brkW, brkH, 3, linear(ctx, railX + railW - brkW, railY, railX + railW, railY + brkH, ['#463c62', '#1b172a']), '#0c0a16', 1);
+    screw(ctx, railX + brkW * .42, railY + railH * .5, Math.max(2.2, 2.5 * unit));
+    screw(ctx, railX + railW - brkW * .42, railY + railH * .5, Math.max(2.2, 2.5 * unit));
     ctx.restore();
 
-    // Pieds usinés en titane anodisé sombre.
-    const footFill = (x, w) => linear(ctx, x, 480, x + w, 545, ['#161423', '#362e4b', '#221f33', '#110f1b']);
-    box(ctx, 77, 503, 47, 42, 8, footFill(77, 47), '#4d466b', 1.1);
-    box(ctx, 397, 500, 48, 44, 8, footFill(397, 48), '#4d466b', 1.1);
-    box(ctx, 452, 479, 34, 43, 8, footFill(452, 34), '#403959', 1.1);
-    line(ctx, 84, 537, 118, 537, '#d27fad44', 1);
-    line(ctx, 404, 536, 438, 536, '#8ac6d844', 1);
-
-    // Flanc 3D droit et toit en métal irisé anodisé.
+    // 4. Châssis architectural pleine page en titane irisé brossé (découpé autour de win).
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(83, 49);
-    ctx.lineTo(111, 32);
-    ctx.quadraticCurveTo(120, 26, 138, 26);
-    ctx.lineTo(460, 26);
-    ctx.quadraticCurveTo(494, 26, 496, 57);
-    ctx.lineTo(496, 482);
-    ctx.quadraticCurveTo(496, 500, 480, 507);
-    ctx.lineTo(436, 530);
-    ctx.lineTo(415, 66);
-    ctx.closePath();
-    ctx.fillStyle = linear(ctx, 432, 24, 498, 508, ['#282339', '#a2abe1', '#d27fad', '#ce8f60', '#4f887d', '#5e70be', '#372c4d', '#181625']);
-    ctx.fill();
-    ctx.save();
-    ctx.clip();
-    ctx.fillStyle = linear(ctx, 108, 26, 462, 44, ['#1b182a', '#4f466f', '#a2abe15e', '#d27fad4e', '#4d4169']);
-    ctx.fillRect(80, 24, 390, 26);
-    ctx.fillStyle = linear(ctx, 446, 0, 496, 0, ['#12101eb0', '#ffffff24', '#d27fad20', '#0c0b16a6']);
-    ctx.fillRect(430, 24, 70, 510);
+    ctx.rect(0, 0, W, H);
+    ctx.roundRect(win.x, win.y, win.width, win.height, win.radius);
+    ctx.clip('evenodd');
+
+    // Corps principal brossé et irisé.
+    ctx.fillStyle = linear(ctx, 0, 0, W, H, ['#1c182c', '#2a243e', '#1a1728', '#25203a', '#141220']);
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = linear(ctx, 0, 0, W, 0, [
+      'rgba(18,14,32,.48)', 'rgba(210,127,173,.14)', 'rgba(116,204,222,.14)', 'rgba(228,182,159,.10)', 'rgba(152,112,219,.16)', 'rgba(18,14,32,.52)'
+    ]);
+    ctx.fillRect(0, 0, W, H);
+    if (brushH) {
+      ctx.fillStyle = brushH;
+      ctx.fillRect(0, 0, W, H);
+    }
     if (grain) {
       ctx.fillStyle = grain;
-      ctx.fillRect(80, 24, 420, 510);
+      ctx.fillRect(0, 0, W, H);
     }
-    ctx.restore();
-    ctx.strokeStyle = '#141120';
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-    ctx.restore();
-    line(ctx, 122, 33, 459, 33, linear(ctx, 122, 33, 459, 33, ['#e6c7ea9a', '#f0d8b290', '#96dcd490', '#b7a6f280']), 1.6);
-    line(ctx, 486, 62, 486, 478, '#0c0a1699', 1.6);
-    line(ctx, 489, 64, 489, 476, '#e6cef554', 1);
 
-    // Cadre extérieur en chrome irisé (spectre de la pince photo).
-    ctx.save();
-    box(ctx, 63, 43, 397, 489, 26, linear(ctx, 64, 52, 458, 524, prismTrim), '#141120', 2);
-    ctx.beginPath();
-    ctx.roundRect(64, 44, 395, 487, 25);
-    ctx.clip();
-    ctx.fillStyle = linear(ctx, 63, 43, 460, 43, ['#17142466', '#ffffff2c', '#1c182c26', '#ffffff28', '#14112272']);
-    ctx.fillRect(63, 43, 397, 489);
-    if (grain) {
-      ctx.fillStyle = grain;
-      ctx.fillRect(63, 43, 397, 489);
+    // Montants latéraux verticaux usinés avec biseau métallique.
+    ctx.fillStyle = linear(ctx, 0, 0, sideW, 0, ['#161322', '#4c436b', '#a89bd044', '#262038', '#110f1c']);
+    ctx.fillRect(0, 0, sideW, H - deckH);
+    ctx.fillStyle = linear(ctx, W - sideW, 0, W, 0, ['#110f1c', '#262038', '#7ac7d644', '#4c436b', '#161322']);
+    ctx.fillRect(W - sideW, 0, sideW, H - deckH);
+    if (brushV) {
+      ctx.fillStyle = brushV;
+      ctx.fillRect(0, 0, sideW, H - deckH);
+      ctx.fillRect(W - sideW, 0, sideW, H - deckH);
     }
-    ctx.restore();
-    line(ctx, 88, 46.5, 434, 46.5, '#fff4fa94', 1.4);
 
-    // Corps principal en titane brossé sombre avec reflets irisés.
-    ctx.save();
-    box(ctx, 70, 50, 383, 474, 20,
-      linear(ctx, 72, 60, 452, 514, ['#2b253d', '#191727', '#2f2744', '#1d1c30', '#161423']), '#0f0d19', 1.6);
-    ctx.beginPath();
-    ctx.roundRect(71, 51, 381, 472, 19);
-    ctx.clip();
-    ctx.fillStyle = linear(ctx, 70, 50, 453, 50, ['#0e0c1855', '#d27fad16', '#6cc3df18', '#b5a85112', '#9870db1a', '#0e0c1866']);
-    ctx.fillRect(70, 50, 383, 474);
-    if (grain) {
-      ctx.fillStyle = grain;
-      ctx.fillRect(70, 50, 383, 474);
+    // Poutre supérieure & reflets studio.
+    ctx.fillStyle = linear(ctx, 0, 0, 0, topH, ['#2e2745', '#1b182c', '#131120']);
+    ctx.fillRect(0, 0, W, topH);
+    line(ctx, 0, 1.5, W, 1.5, 'rgba(255,244,252,.32)', 1.5);
+    line(ctx, sideW * .5, topH - 1, W - sideW * .5, topH - 1, 'rgba(10,8,18,.85)', 1.5);
+
+    // Pupitre incliné 3D en bas de l'écran.
+    const deckY = H - deckH;
+    ctx.fillStyle = linear(ctx, 0, deckY, 0, H, ['#4a4168', '#2a243e', '#1a1728', '#110f1d']);
+    ctx.fillRect(0, deckY, W, deckH);
+    ctx.fillStyle = linear(ctx, 0, deckY, W, deckY, [
+      'rgba(162,171,225,.14)', 'rgba(210,127,173,.18)', 'rgba(228,182,159,.15)', 'rgba(106,204,200,.18)', 'rgba(163,136,232,.16)'
+    ]);
+    ctx.fillRect(0, deckY, W, Math.round(deckH * .24));
+    if (brushH) {
+      ctx.fillStyle = brushH;
+      ctx.fillRect(0, deckY, W, deckH);
     }
-    ctx.restore();
-    line(ctx, 84, 55.5, 438, 55.5, linear(ctx, 84, 55.5, 438, 55.5, ['#e4b6df66', '#b7ece466', '#c1b5f566']), 1.6);
-    line(ctx, 89, 521.5, 436, 521.5, '#0b0a14cc', 1.4);
+    line(ctx, 0, deckY + 1, W, deckY + 1,
+      linear(ctx, 0, deckY, W, deckY, ['#f2d4ee88', '#b8ece899', '#d2c0fa88', '#f2d4ee88']), 1.8);
+    line(ctx, sideW, deckY + 6, W - sideW, deckY + 6, 'rgba(255,248,255,.16)', 1);
 
-    // Fronton 2027 à bordure usinée irisée et fond obsidienne.
-    box(ctx, 85, 64, 352, 51, 12,
-      linear(ctx, 85, 64, 437, 115, ['#2e2740', '#9f88c9', '#d27fad', '#c9986a', '#5f9a94', '#7e76c4', '#262138']), '#12101d', 1.4);
-    box(ctx, 89, 68, 344, 43, 9,
-      linear(ctx, 89, 68, 433, 112, ['#100f1c', '#1f1b35', '#131222']), '#0c0b15', 1.3);
-
-    ctx.save();
-    ctx.beginPath();
-    ctx.roundRect(90, 69, 342, 41, 9);
-    ctx.clip();
-    for (let x = 97; x < 432; x += 5) {
-      for (let y = 73; y < 111; y += 5) {
-        ellipse(ctx, x, y, .65, .65, '#c7c0f228');
+    // Rainures usinées décoratives sur les ailes latérales du pupitre (écrans larges).
+    if (!compact && W > 880) {
+      const ventW = Math.min(92, (W - 560) * .28);
+      for (const vx of [sideW + 24, W - sideW - 24 - ventW]) {
+        for (let k = 0; k < 3; k++) {
+          const vy = deckY + 26 + k * 14;
+          box(ctx, vx, vy, ventW, 5, 2.5, '#0e0c18', 'rgba(255,246,255,.16)', .9);
+        }
       }
     }
     ctx.restore();
 
-    ctx.font = '900 37px Arial, sans-serif';
+    // 5. Collerette biseautée chromée autour de la vitrine transparente.
+    const bezel = Math.round(clamp(sideW * .24, 5, 9));
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(win.x - bezel, win.y - bezel, win.width + bezel * 2, win.height + bezel * 2, win.radius + bezel);
+    ctx.roundRect(win.x, win.y, win.width, win.height, win.radius);
+    ctx.clip('evenodd');
+    ctx.fillStyle = linear(ctx, win.x, win.y, win.x + win.width, win.y + win.height, prismTrim);
+    ctx.fillRect(win.x - bezel, win.y - bezel, win.width + bezel * 2, win.height + bezel * 2);
+    ctx.fillStyle = linear(ctx, win.x, win.y, win.x + win.width, win.y, ['rgba(12,10,20,.55)', 'rgba(255,255,255,.28)', 'rgba(18,16,30,.2)', 'rgba(255,255,255,.26)', 'rgba(12,10,20,.6)']);
+    ctx.fillRect(win.x - bezel, win.y - bezel, win.width + bezel * 2, win.height + bezel * 2);
+    ctx.restore();
+
+    ctx.beginPath();
+    ctx.roundRect(win.x - bezel, win.y - bezel, win.width + bezel * 2, win.height + bezel * 2, win.radius + bezel);
+    ctx.strokeStyle = 'rgba(12,10,22,.88)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.roundRect(win.x, win.y, win.width, win.height, win.radius);
+    ctx.strokeStyle = 'rgba(255,244,252,.42)';
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
+
+    // 6. Fronton lumineux « 2027 » intégré à la poutre supérieure.
+    const marqW = Math.round(clamp(win.width * .42, 168, 320));
+    const marqH = Math.round(topH * .72);
+    const marqX = Math.round((W - marqW) / 2);
+    const marqY = Math.round((topH - marqH) / 2);
+    box(ctx, marqX - 3, marqY - 3, marqW + 6, marqH + 6, 12,
+      linear(ctx, marqX, marqY, marqX + marqW, marqY + marqH, ['#2e2740', '#9f88c9', '#d27fad', '#c9986a', '#5f9a94', '#7e76c4', '#262138']), '#0c0a16', 1.4);
+    box(ctx, marqX, marqY, marqW, marqH, 9,
+      linear(ctx, marqX, marqY, marqX + marqW, marqY + marqH, ['#0d0c18', '#1d1934', '#100f1e']), '#090812', 1.2);
+
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(marqX + 1, marqY + 1, marqW - 2, marqH - 2, 8);
+    ctx.clip();
+    for (let x = marqX + 6; x < marqX + marqW - 4; x += 5) {
+      for (let y = marqY + 5; y < marqY + marqH - 4; y += 5) {
+        ellipse(ctx, x, y, .6, .6, 'rgba(199,192,242,.16)');
+      }
+    }
+    ctx.fillStyle = linear(ctx, marqX, marqY, marqX, marqY + marqH * .45, ['rgba(255,255,255,.11)', 'rgba(255,255,255,0)']);
+    ctx.fillRect(marqX, marqY, marqW, marqH * .45);
+    ctx.restore();
+
+    const fontPx = Math.round(marqH * .66);
+    ctx.font = `900 ${fontPx}px "8 Heavy", "Arial Black", Arial, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = linear(ctx, 206, 74, 312, 106, ['#fae0ee', '#e4b69f', '#b5f0e2', '#c0b2fa', '#e5a4d0']);
-    ctx.shadowColor = '#d27fad66';
-    ctx.shadowBlur = 13;
-    ctx.fillText('2027', 259, 90);
+    ctx.fillStyle = linear(ctx, marqX + marqW * .25, marqY, marqX + marqW * .75, marqY + marqH, ['#fae0ee', '#e4b69f', '#b5f0e2', '#c0b2fa', '#e5a4d0']);
+    ctx.shadowColor = '#d27fad77';
+    ctx.shadowBlur = 14;
+    ctx.fillText('2027', W * .5, marqY + marqH * .53);
     ctx.shadowBlur = 0;
-    star(ctx, 169, 90, 7.5, '#e8c4f4');
-    star(ctx, 352, 90, 7.5, '#b6eee5');
-    star(ctx, 147, 90, 3.2, '#f5d99d');
-    star(ctx, 373, 90, 3.2, '#f5d99d');
+    star(ctx, marqX + 26, marqY + marqH * .5, 6.2, '#e8c4f4');
+    star(ctx, marqX + marqW - 26, marqY + marqH * .5, 6.2, '#b6eee5');
 
-    // Collerette biseautée de la vitrine en chrome irisé.
-    ctx.save();
-    box(ctx, 75, 120, 372, 305, 24,
-      linear(ctx, 75, 120, 447, 425, ['#2a243d', '#dd99c4', '#e4b69f', '#5ea18e', '#6984d2', '#a388e8', '#2a243d']), '#12101e', 1.6);
-    if (grain) {
-      ctx.beginPath();
-      ctx.roundRect(76, 121, 370, 303, 23);
-      ctx.clip();
-      ctx.fillStyle = grain;
-      ctx.fillRect(75, 120, 372, 305);
-    }
-    ctx.restore();
-    box(ctx, 80, 126, 361, 294, 21, '#12101e', '#9e96c970', 1.15);
-    box(ctx, window.x, window.y, window.width, window.height, window.radius,
-      linear(ctx, 95, 136, 415, 418, ['#11101d', '#1c1a33', '#2e264f']));
+    // 7. Baie du pupitre de commandes encastrée au centre (alignée avec .npv-console).
+    const bayW = Math.min(win.width - 20, compact ? 360 : 464);
+    const bayH = Math.round(clamp(deckH * .49, 64, 92));
+    const bayX = Math.round((W - bayW) / 2);
+    const bayY = Math.round(H - deckH * .42 - bayH);
+    box(ctx, bayX - 3, bayY - 3, bayW + 6, bayH + 6, 16,
+      linear(ctx, bayX, bayY, bayX + bayW, bayY + bayH, ['#302845', '#9d88c9', '#d27fad', '#70c4be', '#746bc4', '#241e36']), '#0e0c18', 1.4);
+    box(ctx, bayX, bayY, bayW, bayH, 13,
+      linear(ctx, bayX, bayY, bayX, bayY + bayH, ['#131120', '#201c34', '#161326']), '#0a0914', 1.2);
+    line(ctx, bayX + 12, bayY + 2.5, bayX + bayW - 12, bayY + 2.5, 'rgba(255,244,252,.22)', 1);
 
-    // Intérieur de la vitrine : ambiance studio sombre et reflets prismatiques.
-    ctx.save();
-    insideGlass(ctx);
-    ellipse(ctx, 192, 235, 165, 130, radial(ctx, 192, 235, 165, ['#d27fad28', '#9870db14', '#9870db00']));
-    ellipse(ctx, 326, 296, 195, 155, radial(ctx, 326, 296, 200, ['#6cc3df34', '#6495c41a', '#6495c400']));
-    for (let y = 170; y < 356; y += 26) {
-      line(ctx, 89, y, 435, y, '#c8c4f416');
+    // Logements circulaires usinés sous les deux leviers et le bouton GO.
+    const wellY = bayY + bayH * .55;
+    for (const wx of [bayX + bayW * .19, bayX + bayW * .81]) {
+      ellipse(ctx, wx, wellY + bayH * .16, 20, 7.5, '#0b0914');
+      ellipse(ctx, wx, wellY + bayH * .16, 16, 5.5, 'rgba(255,244,252,.09)');
     }
-    for (let x = 103; x < 435; x += 27) {
-      line(ctx, x, 146, x, 360, '#c8c4f414');
-    }
+    ellipse(ctx, W * .5, wellY, 48, 22, 'rgba(8,7,18,.75)');
 
-    // Plancher métallique sombre à légers reflets irisés.
-    box(ctx, 83, 349, 357, 69, 5, linear(ctx, 82, 350, 82, 417, ['#28233e', '#151324', '#1d1930']));
-    line(ctx, 85, 350, 436, 350, linear(ctx, 85, 350, 436, 350, ['#d27fad38', '#98d8dc38', '#a388e838']), 1);
-    for (let x = 94; x < 443; x += 26) {
-      line(ctx, x, 353, 260 + (x - 260) * 1.45, 416, '#c6bce81a');
-    }
-    line(ctx, 87, 390, 433, 390, '#d29bd01e');
-    line(ctx, 87, 405, 433, 405, '#8cd4de1c');
-
-    // Rail cylindrique en titane irisé + supports latéraux.
-    box(ctx, 100, 146, 320, 13, 5,
-      linear(ctx, 100, 146, 100, 159, ['#1a1728', '#ebe4fa', '#b797dc', '#58628a', '#c9906690', '#13111f']), '#0e0c18', 1);
-    box(ctx, 100, 146, 320, 13, 5,
-      linear(ctx, 100, 152, 420, 152, ['#a2abe130', '#d27fad38', '#e4b69f30', '#58a89a38', '#9870db38', '#d27fad28']));
-    line(ctx, 105, 149.2, 415, 149.2, '#fff5fca8', 1.15);
-    box(ctx, 97, 143, 9, 19, 3, linear(ctx, 97, 143, 106, 162, ['#3d3557', '#1a1729']), '#0d0c16', 1);
-    box(ctx, 414, 143, 9, 19, 3, linear(ctx, 414, 143, 423, 162, ['#3d3557', '#1a1729']), '#0d0c16', 1);
-    ctx.restore();
-
-    // Pupitre de commande inférieur en titane brossé irisé.
-    ctx.save();
-    box(ctx, 79, 438, 365, 73, 15,
-      linear(ctx, 80, 438, 444, 511, ['#272238', '#4c4168', '#7d5f86', '#465e78', '#332b4a', '#1d1a2d']), '#110f1d', 1.5);
-    ctx.beginPath();
-    ctx.roundRect(80, 439, 363, 71, 14);
-    ctx.clip();
-    ctx.fillStyle = linear(ctx, 79, 438, 79, 511, ['#ffffff24', '#ffffff00', '#0a091480']);
-    ctx.fillRect(79, 438, 365, 73);
-    if (grain) {
-      ctx.fillStyle = grain;
-      ctx.fillRect(79, 438, 365, 73);
-    }
-    ctx.strokeStyle = '#ffffff26';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.restore();
-    line(ctx, 92, 442.5, 430, 442.5, linear(ctx, 92, 442.5, 430, 442.5, ['#f4d4ec96', '#b6ece586', '#d8c2f886']), 1.35);
-    screw(ctx, 86, 506);
-    screw(ctx, 437, 506);
-    screw(ctx, 86, 65);
-    screw(ctx, 437, 65);
+    // Rivets d'angle du châssis et de la baie de commande.
+    const screwPad = Math.max(8, sideW * .5);
+    screw(ctx, screwPad, topH * .5, 3.6);
+    screw(ctx, W - screwPad, topH * .5, 3.6);
+    screw(ctx, screwPad, floorY, 3.4);
+    screw(ctx, W - screwPad, floorY, 3.4);
+    screw(ctx, bayX + 9, bayY + 9, 2.8);
+    screw(ctx, bayX + bayW - 9, bayY + 9, 2.8);
+    screw(ctx, bayX + 9, bayY + bayH - 9, 2.8);
+    screw(ctx, bayX + bayW - 9, bayY + bayH - 9, 2.8);
   }
 
   // Rendu d'une capsule transparente en cristal dichroïque contenant une carte « VŒU » illustrée.
@@ -752,29 +870,36 @@
     return sharedClawSprites;
   }
 
-  // Dessine le chariot mobile coulissant sur le rail supérieur de la vitrine.
-  function paintTrolley(ctx, x) {
+  // Dessine le chariot mobile réaliste coulissant sur le double rail supérieur.
+  function paintTrolley(ctx, x, layout) {
+    const { railY, unit } = layout;
+    const cy = railY + 5 * unit;
+    const cw = 40 * unit;
+    const ch = 18 * unit;
     // Bague inférieure de tige et passe-câble assortis à la pince.
-    box(ctx, x - 6.5, 156, 13, 5.5, 2.5, linear(ctx, x - 6.5, 156, x + 6.5, 156, ['#2b253e', '#d898be', '#e5be96', '#6fa8bc', '#262138']), '#12101d', 1);
-    box(ctx, x + 7.5, 154, 7, 5, 2, linear(ctx, x + 7.5, 154, x + 14.5, 154, ['#231f33', '#9d88c9', '#362e4b']), '#110f1c', .9);
-    // Chariot en titane irisé sur le rail.
-    box(ctx, x - 19, 141, 38, 18, 5.5, linear(ctx, x - 19, 142, x + 19, 158, chrome), '#141120', 1.4);
-    line(ctx, x - 15, 143.2, x + 15, 143.2, '#fff5fca8', 1.15);
-    box(ctx, x - 6, 147, 12, 8, 2.5, '#171426', '#675c8880', .8);
-    ellipse(ctx, x, 151, 2.6, 2.6, radial(ctx, x - .6, 150.4, 2.8, ['#fff8f2', '#f2b8dc', '#7fdcd6']));
-    screw(ctx, x - 12.5, 151);
-    screw(ctx, x + 12.5, 151);
+    box(ctx, x - 6.5 * unit, cy + 5 * unit, 13 * unit, 6 * unit, 2.5 * unit,
+      linear(ctx, x - 6.5 * unit, cy, x + 6.5 * unit, cy, ['#2b253e', '#d898be', '#e5be96', '#6fa8bc', '#262138']), '#12101d', 1);
+    box(ctx, x + 7.5 * unit, cy + 3 * unit, 7 * unit, 5 * unit, 2 * unit,
+      linear(ctx, x + 7.5 * unit, cy, x + 14.5 * unit, cy, ['#231f33', '#9d88c9', '#362e4b']), '#110f1c', .9);
+    // Chariot usiné en titane irisé avec roulements latéraux.
+    box(ctx, x - cw / 2, cy - ch / 2, cw, ch, 5 * unit,
+      linear(ctx, x - cw / 2, cy - ch / 2, x + cw / 2, cy + ch / 2, chrome), '#100e1c', 1.2);
+    line(ctx, x - cw * .4, cy - ch / 2 + 2.2 * unit, x + cw * .4, cy - ch / 2 + 2.2 * unit, '#fff5fcb8', 1.15 * unit);
+    box(ctx, x - 6.5 * unit, cy - 4 * unit, 13 * unit, 8 * unit, 2.5 * unit, '#171426', '#8478aa88', .8);
+    ellipse(ctx, x, cy, 2.6 * unit, 2.6 * unit, radial(ctx, x - .6 * unit, cy - .6 * unit, 2.8 * unit, ['#fff8f2', '#f2b8dc', '#7fdcd6']));
+    screw(ctx, x - 13 * unit, cy, 2.8 * unit);
+    screw(ctx, x + 13 * unit, cy, 2.8 * unit);
   }
 
   // Dessine un câble spiralé irisé dynamique le long d'une courbe de Bézier qui s'étire à la descente.
-  function paintCoiledCable(ctx, x0, y0, x1, y1) {
+  function paintCoiledCable(ctx, x0, y0, x1, y1, unit = 1) {
     const dx = x1 - x0;
     const dy = y1 - y0;
     const dist = Math.hypot(dx, dy);
-    const loops = Math.max(8, Math.round(dist / 4.8));
-    const bow = Math.min(25, 13 + dist * .16);
+    const loops = Math.max(8, Math.round(dist / (4.8 * unit)));
+    const bow = Math.min(28 * unit, 13 * unit + dist * .15);
     const cpx = (x0 + x1) * .5 + bow;
-    const cpy = (y0 + y1) * .5 + 5;
+    const cpy = (y0 + y1) * .5 + 5 * unit;
     const tones = ['#f4b2d6', '#a8ece8', '#f5e098', '#b0aef2', '#7ed4e8'];
 
     for (let i = 0; i <= loops; i++) {
@@ -789,25 +914,25 @@
       ctx.save();
       ctx.translate(px, py);
       ctx.rotate(angle);
-      const rw = 2.5;
-      const rh = 6.0;
-      ellipse(ctx, 0, 0, rw + 1.0, rh + .95, '#181a2de8');
+      const rw = 2.5 * unit;
+      const rh = 6.0 * unit;
+      ellipse(ctx, 0, 0, rw + unit, rh + .95 * unit, '#181a2de8');
       ellipse(ctx, 0, 0, rw, rh, linear(ctx, 0, -rh, 0, rh, ['#272943', tones[i % tones.length], '#433862']));
       ctx.beginPath();
       ctx.ellipse(0, 0, rw * .68, rh * .76, 0, -Math.PI * .35, Math.PI * .38);
       ctx.strokeStyle = '#fffcf5c4';
-      ctx.lineWidth = .95;
+      ctx.lineWidth = .95 * unit;
       ctx.stroke();
       ctx.restore();
     }
   }
 
-  // Calcule les angles de rotation des 3 branches (asymétrie photo compensée + ajustement selon le rayon de la boule).
-  function clawPose(frame) {
+  // Calcule les angles de rotation des 3 branches (asymétrie photo compensée + ajustement selon le rayon normalisé).
+  function clawPose(frame, layout) {
     const { openRest, openClosed } = clawSpec;
     const closeRatio = Math.max(0, (openRest - frame.open) / (openRest - openClosed));
-    const targetCapsule = frame.target >= 0 ? targets[frame.target] : null;
-    const radiusAdjust = targetCapsule ? (35 - targetCapsule.radius) * .65 : 0;
+    const targetCapsule = frame.target >= 0 ? layout.targets[frame.target] : null;
+    const radiusAdjust = targetCapsule ? (35 - targetCapsule.radius / layout.unit) * .65 : 0;
     return {
       closeRatio,
       leftRad: -(closeRatio * (17.5 + radiusAdjust)) * Math.PI / 180,
@@ -817,8 +942,8 @@
   }
 
   // Dessine une pièce de la pince à l'échelle du jeu, avec rotation optionnelle autour de son pivot.
-  function paintClawPart(ctx, part, graspX, graspY, pivot, angleRad = 0, offsetX = 0, offsetY = 0) {
-    const { scale, anchorX, anchorY } = clawSpec;
+  function paintClawPart(ctx, part, graspX, graspY, scale, pivot, angleRad = 0, offsetX = 0, offsetY = 0) {
+    const { anchorX, anchorY } = clawSpec;
     ctx.save();
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
@@ -836,39 +961,42 @@
   }
 
   // Passe arrière de la pince (dessinée derrière les capsules cibles) : tige, câble spiralé et branche arrière.
-  function paintClawBack(ctx, frame, sprites) {
+  function paintClawBack(ctx, frame, sprites, layout) {
     if (!sprites) return;
     const { x, y } = frame;
-    const { scale, axisX, anchorX, anchorY, backPivot, rodBounds } = clawSpec;
+    const { axisX, anchorX, anchorY, backPivot, rodBounds } = clawSpec;
+    const { clawScale: scale, gripOffset, railY, unit } = layout;
     const graspY = y + gripOffset;
     const rodCenterX = x + (axisX - anchorX) * scale;
+    const rodTopY = railY + 5 * unit;
     const rodJoinY = graspY + (18 - anchorY) * scale;
-    if (rodJoinY > 152) {
+    if (rodJoinY > rodTopY) {
       const rodWidth = rodBounds.w * scale;
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(sprites.rod.canvas, rodCenterX - rodWidth / 2, 152, rodWidth, rodJoinY - 151);
+      ctx.drawImage(sprites.rod.canvas, rodCenterX - rodWidth / 2, rodTopY, rodWidth, rodJoinY - rodTopY + 1);
       ctx.restore();
     }
     const coilEndX = x + (382 - anchorX) * scale;
     const coilEndY = graspY + (78 - anchorY) * scale;
-    paintCoiledCable(ctx, rodCenterX + 11, 154, coilEndX, coilEndY);
+    paintCoiledCable(ctx, rodCenterX + 11 * unit, rodTopY + 2 * unit, coilEndX, coilEndY, unit);
 
-    const { closeRatio, backRad } = clawPose(frame);
-    paintClawPart(ctx, sprites.back, x, graspY, backPivot, backRad, 0, -3 * closeRatio * scale);
+    const { closeRatio, backRad } = clawPose(frame, layout);
+    paintClawPart(ctx, sprites.back, x, graspY, scale, backPivot, backRad, 0, -3 * closeRatio * scale);
   }
 
   // Projette les ombres d'occlusion et de contact des branches avant, découpées sur le disque exact de la boule.
-  function paintClawContactShadows(ctx, frame, sprites, capsule, cx, cy) {
+  function paintClawContactShadows(ctx, frame, sprites, capsule, cx, cy, layout) {
     if (!sprites || !capsule || frame.split >= .95) return;
     const gripAlpha = Math.max(0, Math.min(1, (.65 - frame.open) / .58)) * (1 - frame.split);
     if (gripAlpha <= .01) return;
 
     const { x, y } = frame;
     const { leftPivot, rightPivot } = clawSpec;
+    const { clawScale: scale, gripOffset, unit } = layout;
     const graspY = y + gripOffset;
-    const { leftRad, rightRad } = clawPose(frame);
+    const { leftRad, rightRad } = clawPose(frame, layout);
 
     ctx.save();
     ctx.beginPath();
@@ -878,119 +1006,149 @@
     // Ombre d'occlusion douce sous le disque inférieur de la tête de pince.
     ctx.globalAlpha = gripAlpha * .64;
     ctx.save();
-    ctx.translate(cx, cy - capsule.radius + 3);
+    ctx.translate(cx, cy - capsule.radius + 3 * unit);
     ctx.scale(1, .58);
-    ellipse(ctx, 0, 0, 22, 22, radial(ctx, 0, 0, 22, ['#0a0818d8', '#0a081866', '#0a081800']));
+    ellipse(ctx, 0, 0, 22 * unit, 22 * unit, radial(ctx, 0, 0, 22 * unit, ['#0a0818d8', '#0a081866', '#0a081800']));
     ctx.restore();
 
     // Ombres portées des deux branches avant épousant la courbure de la boule.
     if (sprites.leftShadow && sprites.rightShadow) {
       ctx.globalAlpha = gripAlpha * .28;
-      paintClawPart(ctx, sprites.leftShadow, x, graspY, leftPivot, leftRad, 2.2, 1.8);
-      paintClawPart(ctx, sprites.rightShadow, x, graspY, rightPivot, rightRad, -2.2, 1.8);
+      paintClawPart(ctx, sprites.leftShadow, x, graspY, scale, leftPivot, leftRad, 2.2 * unit, 1.8 * unit);
+      paintClawPart(ctx, sprites.rightShadow, x, graspY, scale, rightPivot, rightRad, -2.2 * unit, 1.8 * unit);
       ctx.globalAlpha = gripAlpha * .18;
-      paintClawPart(ctx, sprites.leftShadow, x, graspY, leftPivot, leftRad, 3.8, 2.8);
-      paintClawPart(ctx, sprites.rightShadow, x, graspY, rightPivot, rightRad, -3.8, 2.8);
+      paintClawPart(ctx, sprites.leftShadow, x, graspY, scale, leftPivot, leftRad, 3.8 * unit, 2.8 * unit);
+      paintClawPart(ctx, sprites.rightShadow, x, graspY, scale, rightPivot, rightRad, -3.8 * unit, 2.8 * unit);
     }
     ctx.restore();
   }
 
   // Repli vectoriel utilisé uniquement le temps que l'image photo finisse son décodage initial.
-  function paintFallbackClaw(ctx, { x, y, open }) {
-    line(ctx, x + 1, 152, x + 1, y, '#0f1c2d', 4.7);
-    line(ctx, x, 151, x, y, '#a6b9d3', 1.7);
-    paintTrolley(ctx, x);
+  function paintFallbackClaw(ctx, { x, y, open }, layout) {
+    const { railY, unit } = layout;
+    line(ctx, x + 1, railY + 5 * unit, x + 1, y, '#0f1c2d', 4.7 * unit);
+    line(ctx, x, railY + 4 * unit, x, y, '#a6b9d3', 1.7 * unit);
+    paintTrolley(ctx, x, layout);
 
-    const spread = open * 17;
+    const spread = open * 17 * unit;
     for (const direction of [-1, 1]) {
       ctx.save();
-      ctx.translate(x, y + 14);
+      ctx.translate(x, y + 14 * unit);
       ctx.scale(direction, 1);
       ctx.beginPath();
-      ctx.moveTo(11, 0);
-      ctx.quadraticCurveTo(20 + spread * .68, 9, 28 + spread, 22);
-      ctx.quadraticCurveTo(32 + spread, 30, 18 + spread, 43);
+      ctx.moveTo(11 * unit, 0);
+      ctx.quadraticCurveTo(20 * unit + spread * .68, 9 * unit, 28 * unit + spread, 22 * unit);
+      ctx.quadraticCurveTo(32 * unit + spread, 30 * unit, 18 * unit + spread, 43 * unit);
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.lineWidth = 11;
+      ctx.lineWidth = 11 * unit;
       ctx.strokeStyle = '#1e3047';
       ctx.stroke();
-      ctx.lineWidth = 7.7;
-      ctx.strokeStyle = linear(ctx, 12, 0, 25, 44, chrome);
+      ctx.lineWidth = 7.7 * unit;
+      ctx.strokeStyle = linear(ctx, 12 * unit, 0, 25 * unit, 44 * unit, chrome);
       ctx.stroke();
       ctx.restore();
     }
-    box(ctx, x - 15, y - 5, 30, 21, 6, linear(ctx, x - 14, y - 4, x + 14, y + 16, chrome), '#2c415d', 1.4);
-    line(ctx, x - 9, y + 2, x + 9, y + 2, '#f6f9feb5', 1.9);
-    box(ctx, x - 10, y + 9, 20, 13, 5, '#527097', '#3d536f');
-    ellipse(ctx, x, y + 15, 5.6, 5.6, '#192d47');
-    ellipse(ctx, x, y + 14, 3.4, 3.4, '#fef595');
+    box(ctx, x - 15 * unit, y - 5 * unit, 30 * unit, 21 * unit, 6 * unit,
+      linear(ctx, x - 14 * unit, y - 4 * unit, x + 14 * unit, y + 16 * unit, chrome), '#2c415d', 1.4);
+    line(ctx, x - 9 * unit, y + 2 * unit, x + 9 * unit, y + 2 * unit, '#f6f9feb5', 1.9 * unit);
+    box(ctx, x - 10 * unit, y + 9 * unit, 20 * unit, 13 * unit, 5 * unit, '#527097', '#3d536f');
+    ellipse(ctx, x, y + 15 * unit, 5.6 * unit, 5.6 * unit, '#192d47');
+    ellipse(ctx, x, y + 14 * unit, 3.4 * unit, 3.4 * unit, '#fef595');
   }
 
   // Passe avant de la pince (dessinée devant la capsule saisie) : chariot, branches gauche/droite puis tête sur les pivots.
-  function paintClawFront(ctx, frame, sprites) {
-    if (!sprites) return paintFallbackClaw(ctx, frame);
+  function paintClawFront(ctx, frame, sprites, layout) {
+    if (!sprites) return paintFallbackClaw(ctx, frame, layout);
     const { x, y } = frame;
-    const { scale, axisX, anchorX, leftPivot, rightPivot } = clawSpec;
+    const { axisX, anchorX, leftPivot, rightPivot } = clawSpec;
+    const { clawScale: scale, gripOffset } = layout;
     const graspY = y + gripOffset;
     const rodCenterX = x + (axisX - anchorX) * scale;
-    const { leftRad, rightRad } = clawPose(frame);
+    const { leftRad, rightRad } = clawPose(frame, layout);
 
-    paintTrolley(ctx, rodCenterX);
-    paintClawPart(ctx, sprites.left, x, graspY, leftPivot, leftRad);
-    paintClawPart(ctx, sprites.right, x, graspY, rightPivot, rightRad);
-    paintClawPart(ctx, sprites.head, x, graspY);
+    paintTrolley(ctx, rodCenterX, layout);
+    paintClawPart(ctx, sprites.left, x, graspY, scale, leftPivot, leftRad);
+    paintClawPart(ctx, sprites.right, x, graspY, scale, rightPivot, rightRad);
+    paintClawPart(ctx, sprites.head, x, graspY, scale);
   }
 
-  // Ajoute les reflets diagonaux de la vitre et un léger vignettage interne par-dessus la scène.
-  function paintGlassReflection(ctx) {
+  // Reflets discrets de verre trempé transparent laissant pleinement apparaître le ciel étoilé.
+  function paintGlassReflection(ctx, layout) {
+    const { win } = layout;
     ctx.beginPath();
-    ctx.moveTo(102, 133);
-    ctx.lineTo(138, 133);
-    ctx.lineTo(101, 414);
-    ctx.lineTo(86, 414);
+    ctx.moveTo(win.x + win.width * .05, win.y);
+    ctx.lineTo(win.x + win.width * .17, win.y);
+    ctx.lineTo(win.x + win.width * .06, win.y + win.height);
+    ctx.lineTo(win.x, win.y + win.height);
     ctx.closePath();
-    ctx.fillStyle = linear(ctx, 108, 136, 136, 386, ['#fae8f824', '#b8ecee05']);
+    ctx.fillStyle = linear(ctx, win.x, win.y, win.x + win.width * .16, win.y + win.height * .7, ['rgba(255,244,255,.07)', 'rgba(182,238,248,.015)', 'rgba(182,238,248,0)']);
     ctx.fill();
+
     ctx.beginPath();
-    ctx.moveTo(379, 133);
-    ctx.lineTo(428, 133);
-    ctx.lineTo(391, 414);
-    ctx.lineTo(359, 414);
+    ctx.moveTo(win.x + win.width * .84, win.y);
+    ctx.lineTo(win.x + win.width * .95, win.y);
+    ctx.lineTo(win.x + win.width * .86, win.y + win.height);
+    ctx.lineTo(win.x + win.width * .78, win.y + win.height);
     ctx.closePath();
-    ctx.fillStyle = linear(ctx, 380, 135, 399, 416, ['#dcd4ff20', '#f4c8e806']);
+    ctx.fillStyle = linear(ctx, win.x + win.width * .84, win.y, win.x + win.width * .9, win.y + win.height * .7, ['rgba(220,212,255,.06)', 'rgba(244,200,232,.015)', 'rgba(244,200,232,0)']);
     ctx.fill();
-    line(ctx, 106, 137.5, 415, 137.5, linear(ctx, 106, 137.5, 415, 137.5, ['#f3d6ef50', '#b7ece850', '#cabcf750']), 1.15);
+
+    line(ctx, win.x + 20, win.y + 4, win.x + win.width - 20, win.y + 4,
+      linear(ctx, win.x, win.y, win.x + win.width, win.y, ['rgba(243,214,239,.25)', 'rgba(183,236,232,.28)', 'rgba(202,188,247,.25)']), 1.15);
     ctx.beginPath();
-    ctx.roundRect(window.x + .5, window.y + .5, window.width - 1, window.height - 1, window.radius);
-    ctx.strokeStyle = '#09081458';
-    ctx.lineWidth = 3;
+    ctx.roundRect(win.x + .5, win.y + .5, win.width - 1, win.height - 1, win.radius);
+    ctx.strokeStyle = 'rgba(8,6,18,.34)';
+    ctx.lineWidth = 2.4;
     ctx.stroke();
   }
 
   // Compose une image complète du canvas dans l'ordre de profondeur :
-  // meuble → rangée arrière → passe arrière pince → capsules → ombres de contact → passe avant pince → éclats → vitre.
-  function drawScene(ctx, cabinet, frame, clawSprites) {
-    ctx.clearRect(0, 0, width, height);
-    ctx.drawImage(cabinet, 0, 0, width, height);
+  // châssis transparent → reflets tablette → pile arrière → passe arrière pince → capsules → ombres → passe avant pince → éclats → vitre.
+  function drawScene(ctx, cabinet, frame, clawSprites, layout) {
+    const { W, H, win, gripOffset, unit, pile, targets } = layout;
+    ctx.clearRect(0, 0, W, H);
+    ctx.drawImage(cabinet, 0, 0, W, H);
     ctx.save();
-    insideGlass(ctx);
+    insideGlass(ctx, win);
+
+    // Reflets doux des capsules sur la tablette de verre fumé.
     for (const capsule of pile) {
-      ellipse(ctx, capsule.x, 399, capsule.radius + 3, 7, '#09081470');
+      const groundY = capsule.y + capsule.radius * .92;
+      ctx.save();
+      ctx.globalAlpha = .16;
+      ctx.translate(capsule.x, groundY + capsule.radius * .34);
+      ctx.scale(1, -.36);
+      paintCapsule(ctx, capsule, { x: 0, y: 0 });
+      ctx.restore();
+      ellipse(ctx, capsule.x, groundY, capsule.radius * .95, 5.5 * unit, 'rgba(6,5,16,.58)');
       paintCapsule(ctx, capsule);
     }
-    paintClawBack(ctx, frame, clawSprites);
+
+    paintClawBack(ctx, frame, clawSprites, layout);
     const targetCapsule = frame.target >= 0 ? targets[frame.target] : null;
     targets.forEach((capsule, index) => {
-      if (!frame.held || frame.target !== index) paintCapsule(ctx, capsule);
+      if (!frame.held || frame.target !== index) {
+        const groundY = capsule.y + capsule.radius * .92;
+        ctx.save();
+        ctx.globalAlpha = .19;
+        ctx.translate(capsule.x, groundY + capsule.radius * .38);
+        ctx.scale(1, -.42);
+        paintCapsule(ctx, capsule, { x: 0, y: 0 });
+        ctx.restore();
+        ellipse(ctx, capsule.x, groundY, capsule.radius * .98, 6 * unit, 'rgba(6,5,16,.62)');
+        paintCapsule(ctx, capsule);
+      }
     });
+
     if (frame.held && targetCapsule) {
       paintCapsule(ctx, targetCapsule, { x: frame.x, y: frame.y + gripOffset, split: frame.split });
-      paintClawContactShadows(ctx, frame, clawSprites, targetCapsule, frame.x, frame.y + gripOffset);
+      paintClawContactShadows(ctx, frame, clawSprites, targetCapsule, frame.x, frame.y + gripOffset, layout);
     } else if (targetCapsule && frame.open < .72) {
-      paintClawContactShadows(ctx, frame, clawSprites, targetCapsule, targetCapsule.x, targetCapsule.y);
+      paintClawContactShadows(ctx, frame, clawSprites, targetCapsule, targetCapsule.x, targetCapsule.y, layout);
     }
-    paintClawFront(ctx, frame, clawSprites);
+    paintClawFront(ctx, frame, clawSprites, layout);
+
     if (frame.split > 0 && targetCapsule) {
       ctx.save();
       ctx.globalAlpha = frame.split * .52;
@@ -999,13 +1157,13 @@
       ctx.restore();
       for (let i = 0; i < 9; i++) {
         const angle = i * (Math.PI * 2 / 9) + .28;
-        const distance = 36 + frame.split * (26 + (i % 3) * 11);
+        const distance = (36 + frame.split * (26 + (i % 3) * 11)) * unit;
         const color = i % 2 ? '#fef596' : '#dbeafd';
         star(ctx, frame.x + Math.cos(angle) * distance, frame.y + gripOffset + Math.sin(angle) * distance,
-          (3 + i % 3) * frame.split, color);
+          (3 + i % 3) * frame.split * unit, color);
       }
     }
-    paintGlassReflection(ctx);
+    paintGlassReflection(ctx, layout);
     ctx.restore();
   }
 
@@ -1021,47 +1179,58 @@
   }
 
   // Détermine l'état exact du grappin (x, y, ouverture, maintien, éclatement) à l'instant `time`.
-  function frameAt(time, target, startX = home.x) {
-    const capsule = targets[target];
-    const down = capsule.y - gripOffset;
-    const frame = { ...home, target, x: capsule.x };
+  function frameAt(time, target, startX, layout) {
+    const capsule = layout.targets[target];
+    const down = capsule.y - layout.gripOffset;
+    const frame = { x: capsule.x, y: layout.homeY, open: clawSpec.openRest, target, held: false, split: 0 };
 
     if (time < timeline.aligned) {
       frame.x = mix(startX, capsule.x, ease(time, 0, timeline.aligned));
     } else if (time < timeline.lowered) {
-      frame.y = mix(home.y, down, ease(time, timeline.aligned, timeline.lowered));
+      frame.y = mix(layout.homeY, down, ease(time, timeline.aligned, timeline.lowered));
     } else if (time < timeline.caught) {
       frame.y = down;
-      frame.open = mix(home.open, .07, ease(time, timeline.lowered, timeline.caught));
+      frame.open = mix(clawSpec.openRest, clawSpec.openClosed, ease(time, timeline.lowered, timeline.caught));
     } else if (time < timeline.raised) {
-      frame.y = mix(down, home.y, ease(time, timeline.caught, timeline.raised));
-      frame.open = .07;
+      frame.y = mix(down, layout.homeY, ease(time, timeline.caught, timeline.raised));
+      frame.open = clawSpec.openClosed;
       frame.held = true;
     } else if (time < timeline.centered) {
-      frame.x = mix(capsule.x, home.x, ease(time, timeline.raised, timeline.centered));
-      frame.open = .07;
+      frame.x = mix(capsule.x, layout.homeX, ease(time, timeline.raised, timeline.centered));
+      frame.open = clawSpec.openClosed;
       frame.held = true;
     } else {
-      frame.x = home.x;
+      frame.x = layout.homeX;
       frame.split = ease(time, timeline.centered, timeline.revealed);
-      frame.open = mix(.07, .92, frame.split);
+      frame.open = mix(clawSpec.openClosed, clawSpec.openRest, frame.split);
       frame.held = true;
     }
     return frame;
   }
 
-  // Gérer la taille du canvas, le rendu, les déplacements et l'animation.
+  // Gérer la taille pleine page du canvas, le rendu, les déplacements et l'animation.
   function createMachine(canvas) {
     const ctx = canvas.getContext('2d');
     const cabinet = document.createElement('canvas');
     const cabinetCtx = cabinet.getContext('2d');
     const clawPhoto = root.querySelector('img.npv-claw-deco');
     let clawSprites = null;
-    let frame = { ...home };
-    let position = home.x;
+    let layout = computeLayout(1000, 650);
+    let positionRatio = .5;
+    let frame = { x: layout.homeX, y: layout.homeY, open: clawSpec.openRest, target: -1, held: false, split: 0 };
+
+    function currentX() {
+      const minX = layout.targets[0].x;
+      const maxX = layout.targets[layout.targets.length - 1].x;
+      return mix(minX, maxX, positionRatio);
+    }
+
+    function idleFrame() {
+      return { x: currentX(), y: layout.homeY, open: clawSpec.openRest, target: -1, held: false, split: 0 };
+    }
 
     function draw() {
-      if (ctx && cabinetCtx) drawScene(ctx, cabinet, frame, clawSprites);
+      if (ctx && cabinetCtx) drawScene(ctx, cabinet, frame, clawSprites, layout);
     }
 
     function loadClawSprites() {
@@ -1071,14 +1240,22 @@
     }
 
     function resize() {
-      const displayWidth = canvas.clientWidth || canvas.getBoundingClientRect().width || width;
-      canvas.width = Math.ceil(displayWidth * Math.min(globalThis.devicePixelRatio || 1, 2));
-      canvas.height = Math.round(canvas.width * height / width);
+      const rect = (canvas.parentElement || canvas).getBoundingClientRect();
+      const W = Math.max(300, Math.round(canvas.clientWidth || rect.width || 1000));
+      const H = Math.max(340, Math.round(canvas.clientHeight || rect.height || 650));
+      const dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+      layout = computeLayout(W, H);
+      root.style.setProperty('--npv-deck-h', `${layout.deckH}px`);
+      root.style.setProperty('--npv-side-w', `${layout.sideW}px`);
+
+      canvas.width = Math.ceil(W * dpr);
+      canvas.height = Math.ceil(H * dpr);
       cabinet.width = canvas.width;
       cabinet.height = canvas.height;
-      ctx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
-      cabinetCtx.setTransform(canvas.width / width, 0, 0, canvas.height / height, 0, 0);
-      paintCabinet(cabinetCtx);
+      ctx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+      cabinetCtx.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+      paintCabinet(cabinetCtx, layout);
+      frame = idleFrame();
       draw();
     }
 
@@ -1092,30 +1269,38 @@
       }
       resize();
       const observer = new ResizeObserver(resize);
-      observer.observe(canvas);
+      observer.observe(canvas.parentElement || canvas);
     }
 
     return {
       resize,
       // Replace la pince au centre en position de repos après la fermeture de la modale.
       reset() {
-        position = home.x;
-        frame = { ...home };
+        positionRatio = .5;
+        frame = idleFrame();
         draw();
       },
-      // Déplace horizontalement la pince en la bornant entre la première et la dernière capsule cible.
+      // Déplace horizontalement la pince en normalisant le trajet entre les capsules extrêmes.
       move(delta) {
-        position = Math.max(targets[0].x, Math.min(targets[targets.length - 1].x, position + delta));
-        frame = {...home, x: position}; draw();
+        positionRatio = clamp(positionRatio + delta / 260, 0, 1);
+        frame = idleFrame();
+        draw();
       },
       // Renvoie l'indice de la capsule cible la plus proche de l'abscisse actuelle de la pince.
-      nearest() { return targets.reduce((best,c,i) => Math.abs(c.x-position) < Math.abs(targets[best].x-position) ? i : best, 0); },
+      nearest() {
+        const x = currentX();
+        return layout.targets.reduce((best, c, i) => Math.abs(c.x - x) < Math.abs(layout.targets[best].x - x) ? i : best, 0);
+      },
+      // Retourne la teinte associée à la capsule cible d'indice donné.
+      tone(index) {
+        return layout.targets[index]?.color[1] || colors.pink[1];
+      },
       // Lance l'animation complète de capture sur la capsule cible et résout la promesse à l'ouverture.
       play(target, { reducedMotion, onCatch, onOpen }) {
-        const startX = position;
+        const startX = currentX();
         if (reducedMotion || !ctx || !cabinetCtx) {
-          position = home.x;
-          frame = frameAt(timeline.revealed, target, startX);
+          positionRatio = .5;
+          frame = frameAt(timeline.revealed, target, startX, layout);
           draw();
           return Promise.resolve();
         }
@@ -1128,13 +1313,13 @@
             const time = Math.min(now - startedAt, timeline.revealed);
             if (previousTime < timeline.caught && time >= timeline.caught) onCatch();
             if (previousTime < timeline.centered && time >= timeline.centered) onOpen();
-            frame = frameAt(time, target, startX);
+            frame = frameAt(time, target, startX, layout);
             draw();
             previousTime = time;
             if (time < timeline.revealed) {
               requestAnimationFrame(tick);
             } else {
-              position = home.x;
+              positionRatio = .5;
               resolve();
             }
           }
@@ -1459,41 +1644,41 @@
     }
 
     return {
-      // Salve d'ouverture dès que la pince saisit la capsule.
+      // Salve d'ouverture dès que la pince saisit la capsule (dans le ciel visible de la vitrine).
       launchCatch() {
         const mobile = cw <= 760;
         launchSpecs(mobile
           ? [
-              { xRatio: .22, yRatio: .28, scale: .78, delay: 0, duration: .34 },
-              { xRatio: .78, yRatio: .24, scale: .72, delay: .1, duration: .36 },
-              { xRatio: .18, yRatio: .68, scale: .56, depthAlpha: .7, delay: .18, duration: .32 }
+              { xRatio: .24, yRatio: .31, scale: .82, delay: 0, duration: .34 },
+              { xRatio: .76, yRatio: .27, scale: .76, delay: .1, duration: .36 },
+              { xRatio: .20, yRatio: .49, scale: .56, depthAlpha: .68, delay: .18, duration: .32 }
             ]
           : [
-              { xRatio: .17, yRatio: .44, scale: .92, delay: 0, duration: .38 },
-              { xRatio: .83, yRatio: .41, scale: .88, delay: .08, duration: .38 },
-              { xRatio: .10, yRatio: .62, scale: .62, delay: .14, duration: .34 },
-              { xRatio: .89, yRatio: .59, scale: .58, delay: .18, duration: .34 },
-              { xRatio: .22, yRatio: .64, scale: .46, depthAlpha: .55, delay: .22, duration: .32 }
+              { xRatio: .22, yRatio: .36, scale: .92, delay: 0, duration: .38 },
+              { xRatio: .78, yRatio: .34, scale: .88, delay: .08, duration: .38 },
+              { xRatio: .14, yRatio: .50, scale: .62, delay: .14, duration: .34 },
+              { xRatio: .86, yRatio: .48, scale: .58, delay: .18, duration: .34 },
+              { xRatio: .34, yRatio: .52, scale: .46, depthAlpha: .55, delay: .22, duration: .32 }
             ]
         );
       },
-      // Bouquet final à l'ouverture lumineuse de la capsule.
+      // Bouquet final à l'ouverture lumineuse de la capsule (visible à travers toute la vitrine transparente).
       launchFinale() {
         const mobile = cw <= 760;
         launchSpecs(mobile
           ? [
-              { xRatio: .50, yRatio: .23, scale: 1.10, delay: 0, duration: .38 },
-              { xRatio: .24, yRatio: .36, scale: .68, delay: .09, duration: .34 },
-              { xRatio: .77, yRatio: .38, scale: .64, delay: .14, duration: .34 },
-              { xRatio: .36, yRatio: .44, scale: .46, depthAlpha: .52, delay: .20, duration: .32 }
+              { xRatio: .50, yRatio: .27, scale: 1.12, delay: 0, duration: .38 },
+              { xRatio: .24, yRatio: .39, scale: .70, delay: .09, duration: .34 },
+              { xRatio: .77, yRatio: .41, scale: .66, delay: .14, duration: .34 },
+              { xRatio: .36, yRatio: .49, scale: .46, depthAlpha: .52, delay: .20, duration: .32 }
             ]
           : [
-              { xRatio: .23, yRatio: .28, scale: 1.18, delay: 0, duration: .40 },
-              { xRatio: .77, yRatio: .26, scale: 1.22, delay: .06, duration: .40 },
-              { xRatio: .50, yRatio: .15, scale: .72, delay: .12, duration: .34 },
-              { xRatio: .13, yRatio: .49, scale: .62, delay: .16, duration: .34 },
-              { xRatio: .87, yRatio: .48, scale: .64, delay: .20, duration: .34 },
-              { xRatio: .72, yRatio: .60, scale: .46, depthAlpha: .52, delay: .24, duration: .32 }
+              { xRatio: .50, yRatio: .33, scale: 1.24, delay: 0, duration: .40 },
+              { xRatio: .32, yRatio: .44, scale: .78, delay: .07, duration: .36 },
+              { xRatio: .68, yRatio: .46, scale: .74, delay: .11, duration: .36 },
+              { xRatio: .41, yRatio: .53, scale: .50, depthAlpha: .52, delay: .17, duration: .32 },
+              { xRatio: .18, yRatio: .30, scale: .85, delay: .14, duration: .36 },
+              { xRatio: .82, yRatio: .29, scale: .85, delay: .18, duration: .36 }
             ]
         );
       }
@@ -1501,8 +1686,6 @@
   }
 
   // Références aux éléments d'interface et état du jeu.
-  const capsuleTones = targets.map((capsule) => capsule.color[1]);
-
   const machine = createMachine(root.querySelector('#npv-machine'));
   const fireworks = createFireworks(root.querySelector('#npv-fireworks'), {
     onDetonate(scale) {
@@ -1610,12 +1793,6 @@
     deck.splice(deck.indexOf(wish), 1);
     lastWish = wish;
     return wish;
-  }
-
-  function pickCapsule() {
-    const choices = capsuleTones.map((_, index) => index).filter((index) => index !== lastCapsule);
-    lastCapsule = randomItem(choices);
-    return lastCapsule;
   }
 
   // Produire des effets sonores uniquement après activation par la personne.
@@ -1819,7 +1996,7 @@
     revealed++; updateProgress();
     replay.textContent = deck.length ? 'Choisir une autre capsule' : 'Terminer la découverte';
     status.textContent = 'Votre vœu est arrivé !';
-    openWish(wish, capsuleTones[capsule]);
+    openWish(wish, machine.tone(capsule));
   }
 
   // Prendre en charge le maintien des leviers et les commandes clavier.
