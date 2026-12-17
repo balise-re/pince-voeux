@@ -1674,9 +1674,12 @@
       },
       // Déplace horizontalement la pince en normalisant le trajet entre les capsules extrêmes.
       move(delta) {
-        positionRatio = clamp(positionRatio + delta / 260, 0, 1);
+        const next = clamp(positionRatio + delta / 260, 0, 1);
+        const moved = Math.abs(next - positionRatio) > .0001;
+        positionRatio = next;
         frame = idleFrame();
         draw();
+        return moved;
       },
       // Renvoie l'indice de la capsule cible la plus proche de l'abscisse actuelle de la pince.
       nearest() {
@@ -1688,7 +1691,7 @@
         return layout.targets[index]?.color[1] || colors.pink[1];
       },
       // Lance l'animation complète de capture sur la capsule cible et résout la promesse à l'ouverture.
-      play(target, { reducedMotion, onCatch, onOpen }) {
+      play(target, { reducedMotion, onAlign, onLower, onCatch, onCenter, onOpen }) {
         const startX = currentX();
         if (reducedMotion || !ctx || !cabinetCtx) {
           positionRatio = .5;
@@ -1702,6 +1705,7 @@
           cancelAnimationFrame(ambientRaf);
           ambientRaf = 0;
         }
+        onAlign?.(Math.abs(layout.targets[target].x - startX));
 
         return new Promise((resolve) => {
           let startedAt;
@@ -1709,8 +1713,10 @@
           function tick(now) {
             startedAt ??= now;
             const time = Math.min(now - startedAt, timeline.revealed);
-            if (previousTime < timeline.caught && time >= timeline.caught) onCatch();
-            if (previousTime < timeline.centered && time >= timeline.centered) onOpen();
+            if (previousTime < timeline.aligned && time >= timeline.aligned) onLower?.();
+            if (previousTime < timeline.caught && time >= timeline.caught) onCatch?.();
+            if (previousTime < timeline.raised && time >= timeline.raised) onCenter?.();
+            if (previousTime < timeline.centered && time >= timeline.centered) onOpen?.();
             stepParallaxValues();
             frame = frameAt(time, target, startX, layout);
             draw(now);
@@ -1731,7 +1737,7 @@
   }
 
   // Feu d'artifice chrysanthème rose-magenta-blanc inspiré du ciel étoilé lors de la capture d'une capsule.
-  function createFireworks(canvas, { onDetonate } = {}) {
+  function createFireworks(canvas, { onLaunch, onDetonate } = {}) {
     const ctx = canvas?.getContext('2d');
     const rockets = [];
     const clouds = [];
@@ -2033,6 +2039,7 @@
     function launchSpecs(specs) {
       if (reducedMotion.matches || !ctx) return;
       syncSize();
+      onLaunch?.();
       for (const spec of specs) {
         spawnRocket({
           ...spec,
@@ -2089,6 +2096,9 @@
   // Références aux éléments d'interface et état du jeu.
   const machine = createMachine(root.querySelector('#npv-machine'));
   const fireworks = createFireworks(root.querySelector('#npv-fireworks'), {
+    onLaunch() {
+      playFireworkWhistle();
+    },
     onDetonate(scale) {
       playFireworkPop(scale);
     }
@@ -2168,6 +2178,7 @@
     consoleEl.hidden = true;
     status.hidden = true;
     complete.hidden = false;
+    playVictoryFanfare();
     restart.focus({preventScroll:true});
   }
   // Réinitialise la pioche et l'interface pour relancer une nouvelle partie complète.
@@ -2175,6 +2186,7 @@
     deck = [...wishes]; revealed = 0; lastWish = undefined;
     complete.hidden = true; consoleEl.hidden = false; left.disabled = right.disabled = catchButton.disabled = false; status.hidden = false;
     status.textContent = 'À vous de jouer !'; updateProgress();
+    playCue([[523, 0, .09], [659, .06, .11], [784, .12, .16]]);
     catchButton.focus({preventScroll:true});
   });
   updateProgress();
@@ -2186,32 +2198,51 @@
   let userMutedSound = false;
   let audioContext;
 
-  // Musique d'ambiance stellaire en Do majeur (92 BPM, boucle de 16 mesures) synthétisée via Web Audio API.
+  // Musique arcade enjouée et pétillante en Do majeur (124 BPM, boucle de 16 mesures) via Web Audio API.
   function createBackgroundMusic() {
-    const stepDur = 60 / 92 / 2;
-    const scheduleAhead = .25;
-    const targetLevel = .55;
-    // Progression de 8 accords (16 temps par accord = 128 pas = 16 mesures).
-    const chords = [
-      { pad: [130.81, 196.00, 246.94, 293.66, 329.63], bass: 65.41, arp: [261.63, 329.63, 392.00, 493.88, 587.33, 659.25] }, // Cmaj9
-      { pad: [110.00, 164.81, 196.00, 246.94, 261.63], bass: 110.00, arp: [220.00, 261.63, 329.63, 392.00, 493.88, 523.25] }, // Am9
-      { pad: [87.31, 130.81, 164.81, 196.00, 220.00], bass: 87.31, arp: [174.61, 220.00, 261.63, 329.63, 392.00, 440.00] },   // Fmaj9
-      { pad: [98.00, 146.83, 164.81, 220.00, 246.94], bass: 98.00, arp: [196.00, 246.94, 293.66, 329.63, 440.00, 493.88] },   // G6/9
-      { pad: [82.41, 123.47, 146.83, 196.00, 246.94], bass: 82.41, arp: [196.00, 246.94, 293.66, 392.00, 493.88, 587.33] },   // Em7
-      { pad: [110.00, 164.81, 196.00, 246.94, 261.63], bass: 110.00, arp: [220.00, 261.63, 329.63, 392.00, 493.88, 659.25] }, // Am9
-      { pad: [146.83, 220.00, 261.63, 329.63, 349.23], bass: 73.42, arp: [220.00, 261.63, 293.66, 349.23, 440.00, 523.25] },  // Dm9
-      { pad: [98.00, 146.83, 174.61, 220.00, 246.94], bass: 98.00, arp: [196.00, 246.94, 293.66, 349.23, 440.00, 493.88] }    // G13
+    const stepDur = 60 / 124 / 2;
+    const scheduleAhead = .22;
+    const targetLevel = .44;
+    // Progression joyeuse sur 8 mesures (8 croches par mesure = 64 pas, jouée 2 fois avec variation A/B).
+    const bars = [
+      { chord: [261.63, 329.63, 392.00], bass: [130.81, 196.00] },                       // C
+      { chord: [246.94, 293.66, 392.00], bass: [98.00, 146.83] },                        // G
+      { chord: [261.63, 329.63, 392.00], bass: [110.00, 164.81] },                       // Am7
+      { chord: [261.63, 349.23, 440.00], altChord: [246.94, 293.66, 392.00], bass: [87.31, 98.00] }, // F -> G
+      { chord: [261.63, 329.63, 349.23, 440.00], bass: [87.31, 130.81] },                // Fmaj7
+      { chord: [261.63, 329.63, 392.00], bass: [164.81, 196.00] },                       // C/E
+      { chord: [261.63, 293.66, 349.23, 440.00], bass: [146.83, 220.00] },               // Dm7
+      { chord: [246.94, 293.66, 349.23, 392.00], bass: [98.00, 146.83] }                 // G7
     ];
-    // Motif mélodique aéré sur 16 croches (null = respiration) avec scintillement aigu sur les mesures 9–16.
-    const motifA = [0, null, 2, 4, null, 5, 4, null, 3, null, 4, 2, null, 1, 3, null];
-    const motifB = [2, null, 4, 5, null, 4, 3, 5, null, 4, 2, null, 3, 4, 5, null];
+    const melodyA = [
+      [523.25, 659.25, 783.99, null, 1046.50, 783.99, 659.25, null],
+      [783.99, 698.46, 587.33, null, 493.88, 587.33, 783.99, null],
+      [880.00, 1046.50, 783.99, null, 659.25, 783.99, 880.00, null],
+      [698.46, 880.00, 783.99, 698.46, 783.99, null, 987.77, null],
+      [1046.50, 880.00, 698.46, null, 880.00, 1046.50, 880.00, null],
+      [783.99, 659.25, 523.25, null, 659.25, 783.99, 1046.50, null],
+      [880.00, 698.46, 587.33, null, 698.46, 880.00, 1046.50, null],
+      [987.77, 783.99, 587.33, 783.99, 1046.50, null, 783.99, null]
+    ];
+    const melodyB = [
+      [1046.50, 783.99, 659.25, 783.99, 1046.50, 1174.66, 1318.51, null],
+      [1174.66, 987.77, 783.99, null, 987.77, 1174.66, 987.77, null],
+      [1046.50, 880.00, 659.25, 880.00, 1046.50, 1318.51, 1046.50, null],
+      [880.00, 1046.50, 880.00, 698.46, 783.99, 987.77, 1174.66, null],
+      [1318.51, 1046.50, 880.00, null, 1046.50, 1174.66, 1046.50, null],
+      [1046.50, 783.99, 659.25, null, 783.99, 1046.50, 1318.51, null],
+      [1174.66, 1046.50, 880.00, 698.46, 880.00, 1046.50, 1174.66, null],
+      [1318.51, 1174.66, 987.77, 783.99, 1046.50, null, 783.99, null]
+    ];
 
     let busCtx = null;
     let masterGain = null;
-    let padFilter = null;
-    let arpDry = null;
-    let arpDelay = null;
+    let chordBus = null;
+    let leadDry = null;
+    let leadDelay = null;
     let bassFilter = null;
+    let percGain = null;
+    let hatNoiseBuffer = null;
     let running = false;
     let ducked = false;
     let step = 0;
@@ -2225,35 +2256,45 @@
       masterGain.gain.setValueAtTime(.0001, ctx.currentTime);
       masterGain.connect(ctx.destination);
 
-      padFilter = ctx.createBiquadFilter();
-      padFilter.type = 'lowpass';
-      padFilter.frequency.value = 920;
-      padFilter.Q.value = .7;
-      padFilter.connect(masterGain);
+      chordBus = ctx.createBiquadFilter();
+      chordBus.type = 'lowpass';
+      chordBus.frequency.value = 2600;
+      chordBus.connect(masterGain);
 
-      arpDry = ctx.createGain();
-      arpDry.gain.value = .78;
-      arpDry.connect(masterGain);
+      leadDry = ctx.createGain();
+      leadDry.gain.value = .82;
+      leadDry.connect(masterGain);
 
-      arpDelay = ctx.createDelay(1.0);
-      arpDelay.delayTime.value = stepDur * 1.5;
+      leadDelay = ctx.createDelay(1.0);
+      leadDelay.delayTime.value = stepDur * 1.5;
       const delayFilter = ctx.createBiquadFilter();
       delayFilter.type = 'lowpass';
-      delayFilter.frequency.value = 1750;
+      delayFilter.frequency.value = 2400;
       const delayFeedback = ctx.createGain();
-      delayFeedback.gain.value = .28;
+      delayFeedback.gain.value = .24;
       const delayWet = ctx.createGain();
-      delayWet.gain.value = .34;
-      arpDelay.connect(delayFilter);
+      delayWet.gain.value = .28;
+      leadDelay.connect(delayFilter);
       delayFilter.connect(delayFeedback);
-      delayFeedback.connect(arpDelay);
+      delayFeedback.connect(leadDelay);
       delayFilter.connect(delayWet);
       delayWet.connect(masterGain);
 
       bassFilter = ctx.createBiquadFilter();
       bassFilter.type = 'lowpass';
-      bassFilter.frequency.value = 260;
+      bassFilter.frequency.value = 420;
       bassFilter.connect(masterGain);
+
+      percGain = ctx.createGain();
+      percGain.gain.value = .55;
+      percGain.connect(masterGain);
+
+      const hLen = Math.round(ctx.sampleRate * .05);
+      hatNoiseBuffer = ctx.createBuffer(1, hLen, ctx.sampleRate);
+      const hData = hatNoiseBuffer.getChannelData(0);
+      for (let i = 0; i < hLen; i++) {
+        hData[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / hLen, 2.2);
+      }
     }
 
     function fadeMaster(value, duration) {
@@ -2264,21 +2305,19 @@
       masterGain.gain.exponentialRampToValueAtTime(Math.max(.0001, value), now + duration);
     }
 
-    function schedulePad(time, notes, dur) {
-      notes.forEach((freq, idx) => {
+    function schedulePluckChord(time, notes) {
+      notes.forEach((freq) => {
         const osc = busCtx.createOscillator();
         const gain = busCtx.createGain();
-        osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+        osc.type = 'triangle';
         osc.frequency.value = freq;
-        osc.detune.value = (idx - 2) * 3.2;
         gain.gain.setValueAtTime(.0001, time);
-        gain.gain.linearRampToValueAtTime(.022, time + .9);
-        gain.gain.setValueAtTime(.020, time + Math.max(1.0, dur - 1.1));
-        gain.gain.exponentialRampToValueAtTime(.0001, time + dur + .2);
+        gain.gain.linearRampToValueAtTime(.026, time + .008);
+        gain.gain.exponentialRampToValueAtTime(.0001, time + .15);
         osc.connect(gain);
-        gain.connect(padFilter);
+        gain.connect(chordBus);
         osc.start(time);
-        osc.stop(time + dur + .25);
+        osc.stop(time + .17);
         osc.onended = () => {
           osc.disconnect();
           gain.disconnect();
@@ -2286,76 +2325,163 @@
       });
     }
 
-    function scheduleBass(time, freq, dur) {
+    function scheduleBass(time, freq) {
+      const osc = busCtx.createOscillator();
+      const sub = busCtx.createOscillator();
+      const subGain = busCtx.createGain();
+      const gain = busCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.value = freq;
+      sub.type = 'sine';
+      sub.frequency.value = freq * .5;
+      subGain.gain.value = .45;
+
+      gain.gain.setValueAtTime(.0001, time);
+      gain.gain.linearRampToValueAtTime(.095, time + .012);
+      gain.gain.exponentialRampToValueAtTime(.0001, time + .18);
+
+      osc.connect(gain);
+      sub.connect(subGain);
+      subGain.connect(gain);
+      gain.connect(bassFilter);
+      osc.start(time);
+      sub.start(time);
+      osc.stop(time + .20);
+      sub.stop(time + .20);
+      osc.onended = () => {
+        osc.disconnect();
+        sub.disconnect();
+        subGain.disconnect();
+        gain.disconnect();
+      };
+    }
+
+    function scheduleLead(time, freq, velocity = 1) {
+      const fund = busCtx.createOscillator();
+      const over = busCtx.createOscillator();
+      const overGain = busCtx.createGain();
+      const env = busCtx.createGain();
+      fund.type = 'triangle';
+      fund.frequency.value = freq;
+      over.type = 'sine';
+      over.frequency.value = freq * 2;
+      overGain.gain.value = .22;
+
+      env.gain.setValueAtTime(.0001, time);
+      env.gain.linearRampToValueAtTime(.058 * velocity, time + .009);
+      env.gain.exponentialRampToValueAtTime(.0001, time + .34);
+
+      fund.connect(env);
+      over.connect(overGain);
+      overGain.connect(env);
+      env.connect(leadDry);
+      env.connect(leadDelay);
+
+      fund.start(time);
+      over.start(time);
+      fund.stop(time + .36);
+      over.stop(time + .36);
+      fund.onended = () => {
+        fund.disconnect();
+        over.disconnect();
+        overGain.disconnect();
+        env.disconnect();
+      };
+    }
+
+    function scheduleKick(time) {
       const osc = busCtx.createOscillator();
       const gain = busCtx.createGain();
       osc.type = 'sine';
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(.0001, time);
-      gain.gain.linearRampToValueAtTime(.085, time + .04);
-      gain.gain.exponentialRampToValueAtTime(.0001, time + dur);
+      osc.frequency.setValueAtTime(135, time);
+      osc.frequency.exponentialRampToValueAtTime(48, time + .085);
+      gain.gain.setValueAtTime(.001, time);
+      gain.gain.linearRampToValueAtTime(.11, time + .006);
+      gain.gain.exponentialRampToValueAtTime(.0001, time + .10);
       osc.connect(gain);
-      gain.connect(bassFilter);
+      gain.connect(percGain);
       osc.start(time);
-      osc.stop(time + dur + .04);
+      osc.stop(time + .11);
       osc.onended = () => {
         osc.disconnect();
         gain.disconnect();
       };
     }
 
-    function scheduleBell(time, freq, velocity = 1) {
-      const fund = busCtx.createOscillator();
-      const harm = busCtx.createOscillator();
-      const harmGain = busCtx.createGain();
-      const env = busCtx.createGain();
-      fund.type = 'sine';
-      fund.frequency.value = freq;
-      harm.type = 'triangle';
-      harm.frequency.value = freq * 2;
-      harmGain.gain.value = .18;
+    function scheduleHat(time) {
+      if (!hatNoiseBuffer) return;
+      const src = busCtx.createBufferSource();
+      src.buffer = hatNoiseBuffer;
+      const filter = busCtx.createBiquadFilter();
+      filter.type = 'highpass';
+      filter.frequency.value = 6800;
+      const gain = busCtx.createGain();
+      gain.gain.setValueAtTime(.001, time);
+      gain.gain.linearRampToValueAtTime(.026, time + .003);
+      gain.gain.exponentialRampToValueAtTime(.0001, time + .035);
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(percGain);
+      src.start(time);
+      src.stop(time + .04);
+      src.onended = () => {
+        src.disconnect();
+        filter.disconnect();
+        gain.disconnect();
+      };
+    }
 
-      env.gain.setValueAtTime(.0001, time);
-      env.gain.linearRampToValueAtTime(.048 * velocity, time + .012);
-      env.gain.exponentialRampToValueAtTime(.0001, time + .85);
-
-      fund.connect(env);
-      harm.connect(harmGain);
-      harmGain.connect(env);
-      env.connect(arpDry);
-      env.connect(arpDelay);
-
-      fund.start(time);
-      harm.start(time);
-      fund.stop(time + .9);
-      harm.stop(time + .9);
-      fund.onended = () => {
-        fund.disconnect();
-        harm.disconnect();
-        harmGain.disconnect();
-        env.disconnect();
+    function scheduleRim(time) {
+      const osc = busCtx.createOscillator();
+      const gain = busCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1120, time);
+      osc.frequency.exponentialRampToValueAtTime(640, time + .028);
+      gain.gain.setValueAtTime(.001, time);
+      gain.gain.linearRampToValueAtTime(.032, time + .003);
+      gain.gain.exponentialRampToValueAtTime(.0001, time + .035);
+      osc.connect(gain);
+      gain.connect(percGain);
+      osc.start(time);
+      osc.stop(time + .04);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
       };
     }
 
     function scheduleStep(s, time) {
-      const barStep = s % 16;
-      const chordIdx = Math.floor((s % 128) / 16);
-      const chord = chords[chordIdx];
+      const barStep = s % 8;
+      const barIdx = Math.floor((s % 64) / 8);
+      const secondHalf = s >= 64;
+      const bar = bars[barIdx];
 
-      if (barStep === 0) {
-        schedulePad(time, chord.pad, stepDur * 16);
-        scheduleBass(time, chord.bass, stepDur * 9);
-      } else if (barStep === 10) {
-        scheduleBass(time, chord.bass * 1.5, stepDur * 5);
+      // Basse sautillante.
+      if (barStep === 0 || barStep === 3) {
+        scheduleBass(time, bar.bass[0]);
+      } else if (barStep === 4 || barStep === 6) {
+        scheduleBass(time, bar.bass[1]);
       }
 
-      const secondHalf = chordIdx >= 4;
-      const noteIndex = (secondHalf ? motifB : motifA)[barStep];
-      if (noteIndex != null) {
-        const baseFreq = chord.arp[noteIndex];
-        const freq = secondHalf && (barStep === 7 || barStep === 14) ? baseFreq * 2 : baseFreq;
-        const vel = barStep % 4 === 0 ? 1 : .78;
-        scheduleBell(time, freq, vel);
+      // Accords staccato sur les contretemps.
+      if (barStep % 2 === 1) {
+        const chordNotes = bar.altChord && barStep >= 5 ? bar.altChord : bar.chord;
+        schedulePluckChord(time, chordNotes);
+      }
+
+      // Mélodie pétillante.
+      const leadFreq = (secondHalf ? melodyB : melodyA)[barIdx][barStep];
+      if (leadFreq) {
+        scheduleLead(time, leadFreq, barStep % 2 === 0 ? 1 : .82);
+      }
+
+      // Percussions légères arcade.
+      if (barStep === 0 || barStep === 4) {
+        scheduleKick(time);
+      } else if (barStep === 2 || barStep === 6) {
+        scheduleRim(time);
+      } else {
+        scheduleHat(time);
       }
     }
 
@@ -2378,21 +2504,21 @@
           running = true;
           nextTime = ctx.currentTime + .06;
           clearInterval(timerId);
-          timerId = setInterval(tick, 90);
+          timerId = setInterval(tick, 70);
           tick();
         }
-        fadeMaster(ducked ? .0001 : targetLevel, .8);
+        fadeMaster(ducked ? .0001 : targetLevel, .55);
       },
       stop() {
         running = false;
         clearInterval(timerId);
         timerId = 0;
-        fadeMaster(.0001, .28);
+        fadeMaster(.0001, .25);
       },
       setDucked(flag) {
         ducked = Boolean(flag);
         if (running) {
-          fadeMaster(ducked ? .0001 : targetLevel, ducked ? .25 : .65);
+          fadeMaster(ducked ? .0001 : targetLevel, ducked ? .22 : .55);
         }
       }
     };
@@ -2473,6 +2599,326 @@
       filter.disconnect();
       gain.disconnect();
     };
+  }
+
+  // Tampon de bruit blanc partagé pour les bruits mécaniques (moteurs, clics, percussions).
+  let sfxNoiseBuffer = null;
+  function getNoiseBuffer(ctx) {
+    if (!sfxNoiseBuffer || sfxNoiseBuffer.sampleRate !== ctx.sampleRate) {
+      const len = Math.round(ctx.sampleRate * .35);
+      sfxNoiseBuffer = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = sfxNoiseBuffer.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    }
+    return sfxNoiseBuffer;
+  }
+
+  // Clic franc du micro-switch lorsqu'on actionne un levier gauche ou droite.
+  function playLeverClick(direction = 1) {
+    if (!soundEnabled || audioContext?.state !== 'running') return;
+    const now = audioContext.currentTime;
+    const osc = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(direction < 0 ? 520 : 580, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + .022);
+    gain.gain.setValueAtTime(.001, now);
+    gain.gain.linearRampToValueAtTime(.06, now + .002);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + .028);
+    osc.connect(gain);
+    gain.connect(audioContext.destination);
+    osc.start(now);
+    osc.stop(now + .03);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+
+    const src = audioContext.createBufferSource();
+    src.buffer = getNoiseBuffer(audioContext);
+    const filter = audioContext.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1800;
+    const nGain = audioContext.createGain();
+    nGain.gain.setValueAtTime(.001, now);
+    nGain.gain.linearRampToValueAtTime(.045, now + .002);
+    nGain.gain.exponentialRampToValueAtTime(.0001, now + .018);
+    src.connect(filter);
+    filter.connect(nGain);
+    nGain.connect(audioContext.destination);
+    src.start(now);
+    src.stop(now + .022);
+    src.onended = () => {
+      src.disconnect();
+      filter.disconnect();
+      nGain.disconnect();
+    };
+  }
+
+  // Ronronnement servo du chariot sur le rail supérieur lors du déplacement manuel.
+  function playRailMove(direction = 1) {
+    if (!soundEnabled || audioContext?.state !== 'running') return;
+    const now = audioContext.currentTime;
+    const baseHz = direction < 0 ? 176 : 194;
+    const osc = audioContext.createOscillator();
+    const harm = audioContext.createOscillator();
+    const harmGain = audioContext.createGain();
+    const filter = audioContext.createBiquadFilter();
+    const gain = audioContext.createGain();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(baseHz, now);
+    harm.type = 'sawtooth';
+    harm.frequency.setValueAtTime(baseHz * 2, now);
+    harmGain.gain.value = .24;
+
+    filter.type = 'lowpass';
+    filter.frequency.value = 780;
+
+    gain.gain.setValueAtTime(.0001, now);
+    gain.gain.linearRampToValueAtTime(.042, now + .012);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + .105);
+
+    osc.connect(filter);
+    harm.connect(harmGain);
+    harmGain.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioContext.destination);
+
+    osc.start(now);
+    harm.start(now);
+    osc.stop(now + .11);
+    harm.stop(now + .11);
+    osc.onended = () => {
+      osc.disconnect();
+      harm.disconnect();
+      harmGain.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  // Choc sourd métallique lorsque le chariot arrive en butée de rail.
+  function playRailBump() {
+    if (!soundEnabled || audioContext?.state !== 'running') return;
+    const now = audioContext.currentTime;
+    const thud = audioContext.createOscillator();
+    const thudGain = audioContext.createGain();
+    thud.type = 'sine';
+    thud.frequency.setValueAtTime(118, now);
+    thud.frequency.exponentialRampToValueAtTime(52, now + .068);
+    thudGain.gain.setValueAtTime(.001, now);
+    thudGain.gain.linearRampToValueAtTime(.085, now + .004);
+    thudGain.gain.exponentialRampToValueAtTime(.0001, now + .075);
+    thud.connect(thudGain);
+    thudGain.connect(audioContext.destination);
+    thud.start(now);
+    thud.stop(now + .08);
+    thud.onended = () => {
+      thud.disconnect();
+      thudGain.disconnect();
+    };
+
+    const ping = audioContext.createOscillator();
+    const pingGain = audioContext.createGain();
+    ping.type = 'triangle';
+    ping.frequency.setValueAtTime(940, now);
+    pingGain.gain.setValueAtTime(.001, now);
+    pingGain.gain.linearRampToValueAtTime(.028, now + .003);
+    pingGain.gain.exponentialRampToValueAtTime(.0001, now + .045);
+    ping.connect(pingGain);
+    pingGain.connect(audioContext.destination);
+    ping.start(now);
+    ping.stop(now + .05);
+    ping.onended = () => {
+      ping.disconnect();
+      pingGain.disconnect();
+    };
+  }
+
+  // Enfoncement mécanique du bouton GO suivi d'une validation arcade.
+  function playGoButton() {
+    if (!soundEnabled || audioContext?.state !== 'running') return;
+    const now = audioContext.currentTime;
+    const clunk = audioContext.createOscillator();
+    const clunkGain = audioContext.createGain();
+    clunk.type = 'triangle';
+    clunk.frequency.setValueAtTime(230, now);
+    clunk.frequency.exponentialRampToValueAtTime(92, now + .055);
+    clunkGain.gain.setValueAtTime(.001, now);
+    clunkGain.gain.linearRampToValueAtTime(.08, now + .004);
+    clunkGain.gain.exponentialRampToValueAtTime(.0001, now + .065);
+    clunk.connect(clunkGain);
+    clunkGain.connect(audioContext.destination);
+    clunk.start(now);
+    clunk.stop(now + .07);
+    clunk.onended = () => {
+      clunk.disconnect();
+      clunkGain.disconnect();
+    };
+
+    const snap = audioContext.createOscillator();
+    const snapGain = audioContext.createGain();
+    snap.type = 'sine';
+    snap.frequency.setValueAtTime(1600, now);
+    snap.frequency.exponentialRampToValueAtTime(720, now + .022);
+    snapGain.gain.setValueAtTime(.001, now);
+    snapGain.gain.linearRampToValueAtTime(.035, now + .002);
+    snapGain.gain.exponentialRampToValueAtTime(.0001, now + .025);
+    snap.connect(snapGain);
+    snapGain.connect(audioContext.destination);
+    snap.start(now);
+    snap.stop(now + .03);
+    snap.onended = () => {
+      snap.disconnect();
+      snapGain.disconnect();
+    };
+
+    playCue([[523, .02, .10], [784, .08, .15]]);
+  }
+
+  // Moteur continu à léger vibrato d'engrenages pour l'alignement, la descente et la remontée du treuil.
+  function playServoGlide(fromHz, toHz, durationSec, gainPeak = .045) {
+    if (!soundEnabled || audioContext?.state !== 'running') return;
+    const now = audioContext.currentTime;
+    const osc = audioContext.createOscillator();
+    const lfo = audioContext.createOscillator();
+    const lfoGain = audioContext.createGain();
+    const filter = audioContext.createBiquadFilter();
+    const gain = audioContext.createGain();
+
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(fromHz, now);
+    osc.frequency.linearRampToValueAtTime(toHz, now + durationSec);
+
+    lfo.type = 'sine';
+    lfo.frequency.value = 16;
+    lfoGain.gain.value = gainPeak * .32;
+
+    filter.type = 'lowpass';
+    filter.frequency.value = 880;
+
+    gain.gain.setValueAtTime(.0001, now);
+    gain.gain.linearRampToValueAtTime(gainPeak, now + Math.min(.04, durationSec * .2));
+    gain.gain.setValueAtTime(gainPeak * .85, now + Math.max(.05, durationSec * .78));
+    gain.gain.exponentialRampToValueAtTime(.0001, now + durationSec);
+
+    osc.connect(filter);
+    filter.connect(gain);
+    lfo.connect(lfoGain);
+    lfoGain.connect(gain.gain);
+    gain.connect(audioContext.destination);
+
+    osc.start(now);
+    lfo.start(now);
+    osc.stop(now + durationSec + .02);
+    lfo.stop(now + durationSec + .02);
+    osc.onended = () => {
+      osc.disconnect();
+      lfo.disconnect();
+      lfoGain.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  // Claquement métallique des 3 mâchoires de la pince sur la capsule.
+  function playClawSnap() {
+    if (!soundEnabled || audioContext?.state !== 'running') return;
+    const now = audioContext.currentTime;
+    const latch = audioContext.createOscillator();
+    const latchGain = audioContext.createGain();
+    latch.type = 'triangle';
+    latch.frequency.setValueAtTime(420, now);
+    latch.frequency.exponentialRampToValueAtTime(150, now + .055);
+    latchGain.gain.setValueAtTime(.001, now);
+    latchGain.gain.linearRampToValueAtTime(.085, now + .003);
+    latchGain.gain.exponentialRampToValueAtTime(.0001, now + .065);
+    latch.connect(latchGain);
+    latchGain.connect(audioContext.destination);
+    latch.start(now);
+    latch.stop(now + .07);
+    latch.onended = () => {
+      latch.disconnect();
+      latchGain.disconnect();
+    };
+
+    for (const [freq, delay, dur, amp] of [[2350, 0, .06, .035], [1480, .025, .07, .04]]) {
+      const p = audioContext.createOscillator();
+      const g = audioContext.createGain();
+      p.type = 'sine';
+      p.frequency.value = freq;
+      g.gain.setValueAtTime(.001, now + delay);
+      g.gain.linearRampToValueAtTime(amp, now + delay + .003);
+      g.gain.exponentialRampToValueAtTime(.0001, now + delay + dur);
+      p.connect(g);
+      g.connect(audioContext.destination);
+      p.start(now + delay);
+      p.stop(now + delay + dur + .01);
+      p.onended = () => {
+        p.disconnect();
+        g.disconnect();
+      };
+    }
+  }
+
+  // Pop d'ouverture de la coque + arpège scintillant de révélation.
+  function playCapsulePop() {
+    if (!soundEnabled || audioContext?.state !== 'running') return;
+    const now = audioContext.currentTime;
+    const pop = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    pop.type = 'sine';
+    pop.frequency.setValueAtTime(310, now);
+    pop.frequency.exponentialRampToValueAtTime(840, now + .048);
+    gain.gain.setValueAtTime(.001, now);
+    gain.gain.linearRampToValueAtTime(.095, now + .006);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + .065);
+    pop.connect(gain);
+    gain.connect(audioContext.destination);
+    pop.start(now);
+    pop.stop(now + .07);
+    pop.onended = () => {
+      pop.disconnect();
+      gain.disconnect();
+    };
+
+    playCue([[523, 0, .16], [659, .05, .18], [784, .10, .20], [988, .15, .24], [1047, .21, .38], [1319, .27, .42]]);
+  }
+
+  // Sifflement doux d'ascension des fusées du feu d'artifice.
+  function playFireworkWhistle() {
+    if (!soundEnabled || audioContext?.state !== 'running') return;
+    const now = audioContext.currentTime;
+    const osc = audioContext.createOscillator();
+    const gain = audioContext.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(780, now);
+    osc.frequency.exponentialRampToValueAtTime(1680, now + .28);
+    gain.gain.setValueAtTime(.0001, now);
+    gain.gain.linearRampToValueAtTime(.022, now + .04);
+    gain.gain.exponentialRampToValueAtTime(.0001, now + .28);
+    osc.connect(gain);
+    gain.connect(audioContext.destination);
+    osc.start(now);
+    osc.stop(now + .29);
+    osc.onended = () => {
+      osc.disconnect();
+      gain.disconnect();
+    };
+  }
+
+  // Fanfare joyeuse lorsque tous les vœux ont été découverts.
+  function playVictoryFanfare() {
+    playCue([
+      [523.25, 0, .14],
+      [659.25, .09, .14],
+      [783.99, .18, .14],
+      [1046.50, .27, .22],
+      [783.99, .42, .12],
+      [1046.50, .52, .22],
+      [1318.51, .66, .52]
+    ]);
   }
 
   // Met à jour l'état accessible et le libellé du bouton audio.
@@ -2622,18 +3068,29 @@
     status.textContent = 'Le grappin descend…';
     const wish = pickWish();
     const capsule = machine.nearest();
-    playCue([[349, 0, .14], [440, .08, .19]]);
+    playGoButton();
 
     await machine.play(capsule, {
       reducedMotion: reducedMotion.matches,
+      onAlign(dist) {
+        if (dist > 12) playServoGlide(185, 215, clamp(dist / 420, .14, .48), .04);
+      },
+      onLower() {
+        playServoGlide(330, 185, .54, .055);
+      },
       onCatch() {
         status.textContent = 'Capsule attrapée !';
-        playCue([[523, 0, .12], [659, .07, .17]]);
+        playClawSnap();
+        playCue([[523, 0, .12], [659, .06, .16], [784, .12, .22]]);
         fireworks.launchCatch();
+        setTimeout(() => playServoGlide(195, 345, .58, .055), 80);
+      },
+      onCenter() {
+        playServoGlide(210, 175, .36, .04);
       },
       onOpen() {
         status.textContent = 'La capsule s’ouvre…';
-        playCue([[659, 0, .22], [784, .08, .24], [1047, .17, .45]]);
+        playCapsulePop();
         fireworks.launchFinale();
       }
     });
@@ -2648,18 +3105,41 @@
     openWish(wish, machine.tone(capsule));
   }
 
-  // Prendre en charge le maintien des leviers et les commandes clavier.
+  // Prendre en charge le maintien des leviers, les commandes clavier et les bruitages mécaniques.
   let holdTimer = null;
-  function stopHold() { clearInterval(holdTimer); holdTimer=null; left.classList.remove('is-pressed'); right.classList.remove('is-pressed'); }
-  function nudge(delta) { if (gameStarted && !drawing && !dialog.open && deck.length) machine.move(delta); }
+  let lastRailSoundAt = 0;
+  let hitEdgeNotified = false;
+  function stopHold() {
+    clearInterval(holdTimer);
+    holdTimer = null;
+    hitEdgeNotified = false;
+    left.classList.remove('is-pressed');
+    right.classList.remove('is-pressed');
+  }
+  function nudge(delta) {
+    if (!gameStarted || drawing || dialog.open || !deck.length) return;
+    const moved = machine.move(delta);
+    if (moved) {
+      hitEdgeNotified = false;
+      const now = performance.now();
+      if (now - lastRailSoundAt >= 68) {
+        lastRailSoundAt = now;
+        playRailMove(delta < 0 ? -1 : 1);
+      }
+    } else if (!hitEdgeNotified) {
+      hitEdgeNotified = true;
+      playRailBump();
+    }
+  }
   for (const [button, direction] of [[left,-1],[right,1]]) {
     button.addEventListener('pointerdown', e => {
       if(e.button !== 0 || button.disabled) return;
       stopHold(); button.setPointerCapture(e.pointerId); button.classList.add('is-pressed');
+      playLeverClick(direction);
       nudge(direction*19); holdTimer=setInterval(()=>nudge(direction*12),80);
     });
     for (const ev of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(ev,stopHold);
-    button.addEventListener('click',e=>{ if(e.detail===0) nudge(direction*19); });
+    button.addEventListener('click',e=>{ if(e.detail===0) { playLeverClick(direction); nudge(direction*19); } });
   }
   root.addEventListener('keydown',e=>{
     if(!gameStarted || drawing || dialog.open || !deck.length || !['ArrowLeft','ArrowRight',' '].includes(e.key)) return;
@@ -2757,6 +3237,7 @@
       function triggerClose() {
         cancelAnimationFrame(rafId);
         clearTimeout(resetTimer);
+        playClawSnap();
         playCue([[466, 0, .07], [370, .05, .11]]);
 
         if (reducedMotion.matches) {
