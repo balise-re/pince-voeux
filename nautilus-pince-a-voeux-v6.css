@@ -148,8 +148,12 @@ html,body{min-height:100%;}
 @container (max-width:760px){#nautilus-pince .greeting{padding:20px 16px 28px;align-content:start;}#nautilus-pince .npv-live-intro{padding-top:clamp(140px,38vw,190px);}#nautilus-pince .npv-claw-deco{left:50%;top:0;margin:0;transform:translateX(-50%);width:min(190px,48vw);}#nautilus-pince .stage{width:min(100%,430px);}}
 
 /* V6 — écran d'introduction centré et machine agrandie au centre */
-#nautilus-pince .site-header,#nautilus-pince .npv-credit{padding-block:14px;}
-#nautilus-pince .greeting{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(6px,1.2dvh,14px);background:radial-gradient(ellipse at 50% 42%,#3939c966 0%,transparent 56%),radial-gradient(ellipse at 12% 88%,#3c31c766 0%,transparent 44%),radial-gradient(ellipse at 88% 12%,#283e9299 0%,transparent 48%),#232430;}
+body{background:#09132e;}
+#nautilus-pince{background:#09132e url("fond-etoile.jpg") center / cover no-repeat;}
+#nautilus-pince .site-header,#nautilus-pince .npv-credit{padding-block:14px;backdrop-filter:blur(10px);}
+#nautilus-pince .site-header{background:rgba(8,16,40,.52);border-bottom-color:#ffffff1f;}
+#nautilus-pince .npv-credit{background:rgba(16,10,32,.64);border-top-color:#ffffff24;color:#eceaf8;}
+#nautilus-pince .greeting{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(6px,1.2dvh,14px);background:linear-gradient(180deg,rgba(6,12,32,.08) 0%,rgba(10,8,28,.12) 70%,rgba(14,8,28,.28) 100%);}
 
 /* Écran d'introduction centré avec pince suspendue en haut et bouton Start Game. */
 #nautilus-pince[data-screen="intro"] .greeting{--npv-claw-w:clamp(138px,min(20cqw,22dvh),235px);padding:calc(var(--npv-claw-w) * .94) clamp(20px,4vw,48px) clamp(24px,4dvh,44px);gap:0;}
@@ -160,8 +164,8 @@ html,body{min-height:100%;}
 #nautilus-pince .npv-live-title{text-align:center;}
 #nautilus-pince .npv-live-year{font-size:clamp(68px,min(14cqw,16dvh),168px);margin:0 0 clamp(10px,1.8dvh,20px);line-height:.92;}
 #nautilus-pince .npv-live-headline{font-size:clamp(28px,min(5.4cqw,6dvh),64px);line-height:1.03;}
-#nautilus-pince .intro p.npv-live-copy:not(.eyebrow){margin:clamp(14px,2.2dvh,22px) auto 0;max-width:520px;font-size:clamp(15px,min(1.8cqw,2.1dvh),20px);text-align:center;}
-#nautilus-pince .intro p.npv-intro-tagline:not(.eyebrow){margin:10px auto 0;max-width:440px;font-size:13px;letter-spacing:.04em;color:#b7c2e0;text-align:center;}
+#nautilus-pince .intro p.npv-live-copy:not(.eyebrow){margin:clamp(14px,2.2dvh,22px) auto 0;max-width:520px;font-size:clamp(15px,min(1.8cqw,2.1dvh),20px);text-align:center;text-shadow:0 2px 14px rgba(8,10,28,.65);}
+#nautilus-pince .intro p.npv-intro-tagline:not(.eyebrow){margin:10px auto 0;max-width:440px;font-size:13px;letter-spacing:.04em;color:#dce2f7;text-align:center;text-shadow:0 1px 10px rgba(8,10,28,.75);}
 #nautilus-pince .npv-start-button{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:58px;margin-top:clamp(22px,3.2dvh,34px);padding:15px 38px;border:2px solid #ffffffc4;border-radius:999px;background:linear-gradient(115deg,#fbd1df 0%,#fff0c8 28%,#a7f1e9 66%,#c1c6f5 100%);color:#181628;font-family:"8 Heavy","Aller",Arial,sans-serif;font-weight:900;font-size:clamp(16px,2cqw,20px);letter-spacing:.04em;text-transform:uppercase;box-shadow:inset 0 1.5px 1px #ffffffdd,0 5px 0 #5b5383,0 14px 34px rgba(132,185,232,.32);transition:transform .16s ease,filter .16s ease,box-shadow .16s ease;}
 #nautilus-pince .npv-start-button:hover{transform:translateY(-2px);filter:brightness(1.06);box-shadow:inset 0 1.5px 1px #ffffffee,0 7px 0 #5b5383,0 18px 42px rgba(154,212,238,.42);}
 #nautilus-pince .npv-start-button:active{transform:translateY(3px);box-shadow:inset 0 1px 2px #1c182c44,0 2px 0 #5b5383,0 6px 14px rgba(0,0,0,.4);}
@@ -180,11 +184,11 @@ html,body{min-height:100%;}
 #nautilus-pince[data-screen="game"] .stage{animation:npv-game-enter .38s cubic-bezier(.22,1,.36,1) both;}
 #nautilus-pince[data-screen="game"] .controls{animation:npv-game-enter .42s .06s cubic-bezier(.22,1,.36,1) both;}
 #nautilus-pince .controls{align-self:center;width:min(100%,760px);margin:0 auto;padding:0 8px 4px;text-align:center;}
-#nautilus-pince .npv-hud{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 22px;padding:9px 20px;border-radius:999px;background:#191a28b8;border:1px solid #ffffff1c;backdrop-filter:blur(8px);}
+#nautilus-pince .npv-hud{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 22px;padding:9px 20px;border-radius:999px;background:rgba(14,14,32,.72);border:1px solid #ffffff28;backdrop-filter:blur(10px);}
 #nautilus-pince .npv-hud .status{margin:0;min-height:0;font-size:14px;color:#b0f0ee;}
 #nautilus-pince .npv-hud .npv-progress{display:flex;align-items:center;gap:12px;max-width:none;margin:0;font-size:13px;color:#edf1ff;}
 #nautilus-pince .npv-hud .npv-progress progress{width:clamp(110px,18vw,170px);margin:0;}
-#nautilus-pince .controls .npv-command-help{max-width:700px;margin:8px auto 0;font-size:13px;color:#cfd5ec;}
+#nautilus-pince .controls .npv-command-help{max-width:700px;margin:8px auto 0;font-size:13px;color:#f3f1ff;text-shadow:0 1px 8px rgba(10,8,28,.85);}
 #nautilus-pince .controls:has(#npv-complete:not([hidden])) .npv-command-help{display:none;}
 #nautilus-pince .npv-complete{margin:12px auto 0;max-width:440px;}
 
