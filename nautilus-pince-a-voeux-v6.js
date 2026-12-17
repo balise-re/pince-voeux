@@ -85,12 +85,12 @@
     return Math.max(min, Math.min(max, value));
   }
 
-  // Calcule la géométrie complète de la machine pleine page selon la taille du viewport.
+  // Calcule la géométrie 2.5D complète de la machine pleine page selon la taille du viewport.
   function computeLayout(W, H) {
     const compact = W <= 760;
-    const sideW = Math.round(clamp(W * (compact ? .034 : .028), compact ? 12 : 24, 46));
+    const sideW = Math.round(clamp(W * (compact ? .034 : .030), compact ? 12 : 26, 48));
     const topH = Math.round(clamp(H * (compact ? .085 : .095), 52, 82));
-    const deckH = Math.round(clamp(H * (compact ? .255 : .235), compact ? 158 : 162, 212));
+    const deckH = Math.round(clamp(H * (compact ? .255 : .245), compact ? 160 : 168, 218));
     const win = {
       x: sideW,
       y: topH,
@@ -98,50 +98,127 @@
       height: Math.max(200, H - topH - deckH),
       radius: compact ? 14 : 20
     };
-    const floorH = Math.round(clamp(win.height * .22, 62, 132));
-    const floorY = win.y + win.height - floorH;
-    const railY = win.y + Math.round(clamp(win.height * .045, 16, 28));
+
+    // Ouverture arrière en perspective à un point de fuite (vitrine transparente de bout en bout).
+    const insetX = Math.round(clamp(win.width * (compact ? .075 : .09), compact ? 18 : 42, 138));
+    const insetTop = Math.round(clamp(win.height * .095, 24, 62));
+    const insetBot = Math.round(clamp(win.height * .265, 76, 168));
+    const back = {
+      x: win.x + insetX,
+      y: win.y + insetTop,
+      width: Math.max(90, win.width - insetX * 2),
+      height: Math.max(90, win.height - insetTop - insetBot),
+      radius: Math.max(8, win.radius - 6)
+    };
+    const vp = { x: W * .5, y: win.y + win.height * .44 };
+    const floorBackY = back.y + back.height;
+    const floorFrontY = win.y + win.height;
+    const floorH = floorFrontY - floorBackY;
+
+    // Coupe horizontale du plancher à la profondeur normalisée z (0 = fond, 1 = avant).
+    function floorSlice(z) {
+      const p = Math.pow(z, 1.18);
+      return {
+        y: mix(floorBackY, floorFrontY, p),
+        left: mix(back.x, win.x, p),
+        right: mix(back.x + back.width, win.x + win.width, p),
+        scale: mix(.72, 1.14, p)
+      };
+    }
+
+    // Pont du portique encastré à mi-profondeur sous la voûte 2.5D.
+    const pRail = .45;
+    const railY = Math.round(mix(win.y, back.y, pRail));
+    const railLeft = Math.round(mix(win.x, back.x, pRail));
+    const railRight = Math.round(mix(win.x + win.width, back.x + back.width, pRail));
+
     const unit = clamp(Math.min(win.height / 365, win.width / 380), .78, 1.55);
     const clawScale = .215 * unit;
     const gripOffset = Math.round(66 * unit);
     const homeY = Math.round(railY + 42 * unit);
-    const homeX = Math.round(win.x + win.width / 2);
+    const homeX = Math.round(W * .5);
 
+    // 1. Rangée arrière (profondeur lointaine z = 0.20).
+    const backSlice = floorSlice(.20);
+    const backSpanW = Math.max(40, backSlice.right - backSlice.left);
+    const backCount = Math.max(5, Math.round(backSpanW / (58 * unit)));
+    const backPalettes = [colors.orange, colors.lilac, colors.green, colors.pink, colors.blue, colors.lime];
+    const backPad = Math.round(clamp(backSpanW * .08, 22 * unit, 68));
+    const pileBack = Array.from({ length: backCount }, (_, i) => {
+      const t = backCount > 1 ? i / (backCount - 1) : .5;
+      const r = Math.round((30 + (i % 3) * 1.5) * unit * backSlice.scale);
+      const groundY = Math.round(backSlice.y + (i % 2 ? 2 : -2) * unit);
+      return {
+        x: Math.round(backSlice.left + backPad + Math.max(20, backSpanW - backPad * 2) * t),
+        y: Math.round(groundY - r * .84),
+        groundY,
+        radius: r,
+        color: backPalettes[i % backPalettes.length],
+        angle: i % 2 ? .24 : -.26,
+        transparent: i % 2 === 1,
+        depth: 'back'
+      };
+    });
+
+    // 2. Rangée jouable au plan médian sous le portique (z = 0.54, échelle 1.0x).
+    const midSlice = floorSlice(.54);
+    const midSpanW = Math.max(40, midSlice.right - midSlice.left);
+    const targetFloorY = Math.round(midSlice.y);
     const targetCount = win.width >= 980 ? 7 : (win.width >= 620 ? 5 : 4);
     const targetPalettes = [colors.pink, colors.lime, colors.lilac, colors.blue, colors.green, colors.orange, colors.pink];
     const targetRadii = [33, 35, 36, 34, 35, 33, 34];
     const targetAngles = [-.32, .24, -.33, .29, -.26, .27, -.22];
-    const innerPad = Math.round(clamp(win.width * .12, 46 * unit, 132));
-    const span = Math.max(40, win.width - innerPad * 2);
+    const innerPad = Math.round(clamp(midSpanW * .11, 40 * unit, 118));
+    const span = Math.max(40, midSpanW - innerPad * 2);
     const targets = Array.from({ length: targetCount }, (_, i) => {
       const t = targetCount > 1 ? i / (targetCount - 1) : .5;
+      const r = Math.round(targetRadii[i % targetRadii.length] * unit);
+      const groundY = Math.round(targetFloorY + (i % 2 ? 3 : -3) * unit);
       return {
-        x: Math.round(win.x + innerPad + span * t),
-        y: Math.round(floorY + floorH * .34 + (i % 2 ? 4 : -4) * unit),
-        radius: Math.round(targetRadii[i % targetRadii.length] * unit),
+        x: Math.round(midSlice.left + innerPad + span * t),
+        y: Math.round(groundY - r * .86),
+        groundY,
+        radius: r,
         color: targetPalettes[i % targetPalettes.length],
         angle: targetAngles[i % targetAngles.length],
         transparent: i % 2 === 1
       };
     });
 
-    const pileCount = Math.max(6, Math.round(win.width / (64 * unit)));
-    const pilePalettes = [colors.orange, colors.lilac, colors.green, colors.pink, colors.blue, colors.lime];
-    const pilePad = Math.round(clamp(win.width * .07, 28 * unit, 76));
-    const pileSpan = Math.max(40, win.width - pilePad * 2);
-    const pile = Array.from({ length: pileCount }, (_, i) => {
-      const t = pileCount > 1 ? i / (pileCount - 1) : .5;
-      return {
-        x: Math.round(win.x + pilePad + pileSpan * t),
-        y: Math.round(floorY + floorH * .66 + (i % 2 ? 3 : -4) * unit),
-        radius: Math.round((30 + (i % 3) * 2) * unit),
-        color: pilePalettes[i % pilePalettes.length],
-        angle: (i % 2 ? .25 : -.27),
-        transparent: i % 2 === 1
-      };
-    });
+    // 3. Quelques capsules au premier plan (z = 0.87) dans les coins et intervalles libres sans masquer les cibles.
+    const frontSlice = floorSlice(.87);
+    const frontGroundY = Math.round(frontSlice.y);
+    const frontRadius = Math.round(32 * unit * frontSlice.scale);
+    const frontLeftX = Math.round(mix(frontSlice.left + frontRadius * .9, targets[0].x - frontRadius * 1.15, .42));
+    const frontRightX = Math.round(mix(frontSlice.right - frontRadius * .9, targets[targets.length - 1].x + frontRadius * 1.15, .42));
+    const frontSpecs = [
+      { x: frontLeftX, color: colors.lilac, angle: -.28, transparent: true },
+      { x: frontRightX, color: colors.green, angle: .26, transparent: false }
+    ];
+    if (win.width >= 820 && targets.length >= 5) {
+      frontSpecs.push(
+        { x: Math.round((targets[0].x + targets[1].x) * .5), color: colors.lime, angle: .22, transparent: false },
+        { x: Math.round((targets[targets.length - 2].x + targets[targets.length - 1].x) * .5), color: colors.pink, angle: -.24, transparent: true }
+      );
+    }
+    const pileFront = frontSpecs.map((spec, idx) => ({
+      x: spec.x,
+      y: Math.round(frontGroundY - frontRadius * .72),
+      groundY: frontGroundY,
+      radius: Math.round(frontRadius * (idx < 2 ? 1.02 : .94)),
+      color: spec.color,
+      angle: spec.angle,
+      transparent: spec.transparent,
+      depth: 'front'
+    }));
 
-    return { W, H, compact, sideW, topH, deckH, win, floorH, floorY, railY, unit, clawScale, gripOffset, homeX, homeY, targets, pile };
+    return {
+      W, H, compact, sideW, topH, deckH, win, back, vp,
+      floorH, floorBackY, floorFrontY, targetFloorY,
+      railY, railLeft, railRight,
+      unit, clawScale, gripOffset, homeX, homeY,
+      targets, pileBack, pileFront
+    };
   }
 
   // Primitives utilitaires Canvas 2D (dégradés, formes arrondies, traits, étoiles).
@@ -162,6 +239,22 @@
     ctx.roundRect(x, y, w, h, radius);
     ctx.fillStyle = fill;
     ctx.fill();
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = weight;
+      ctx.stroke();
+    }
+  }
+
+  function quad(ctx, pts, fill, stroke, weight = 1) {
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
+    ctx.closePath();
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
     if (stroke) {
       ctx.strokeStyle = stroke;
       ctx.lineWidth = weight;
@@ -283,84 +376,153 @@
     ctx.clip();
   }
 
-  // Dessine le châssis métallique pleine page avec vitrine transparente sur le ciel étoilé.
+  // Dessine le châssis 2.5D pleine page avec chambre vitrée en perspective et vitre arrière transparente.
   function paintCabinet(ctx, layout) {
-    const { W, H, compact, sideW, topH, deckH, win, floorH, floorY, railY, unit } = layout;
+    const { W, H, compact, sideW, topH, deckH, win, back, vp, floorBackY, floorFrontY, railY, railLeft, railRight, unit } = layout;
     const grain = getMetalGrain(ctx);
     const brushH = getBrushedMetal(ctx, false);
     const brushV = getBrushedMetal(ctx, true);
 
     ctx.clearRect(0, 0, W, H);
 
-    // 1. Retours 3D intérieurs de la vitrine (le centre reste totalement transparent).
+    // 1. Chambre intérieure 2.5D à un point de fuite (l'ouverture `back` reste 100 % transparente).
     ctx.save();
     insideGlass(ctx, win);
-    const jamb = clamp(sideW * .48, 10, 22);
-    const soffit = clamp(topH * .24, 12, 20);
 
-    // Montants latéraux inclinés en perspective + liserés néon doux.
-    ctx.fillStyle = linear(ctx, win.x, 0, win.x + jamb, 0, ['rgba(12,10,24,.78)', 'rgba(42,35,68,.38)', 'rgba(18,16,34,0)']);
-    ctx.fillRect(win.x, win.y, jamb, win.height);
-    ctx.fillStyle = linear(ctx, win.x + win.width, 0, win.x + win.width - jamb, 0, ['rgba(12,10,24,.78)', 'rgba(42,35,68,.38)', 'rgba(18,16,34,0)']);
-    ctx.fillRect(win.x + win.width - jamb, win.y, jamb, win.height);
+    const wR = win.x + win.width;
+    const wB = win.y + win.height;
+    const bR = back.x + back.width;
+    const bB = back.y + back.height;
 
-    // Éclairage zénithal doux sous le fronton.
-    ctx.fillStyle = linear(ctx, 0, win.y, 0, win.y + soffit * 2.4, ['rgba(10,10,24,.64)', 'rgba(54,48,96,.18)', 'rgba(20,18,40,0)']);
-    ctx.fillRect(win.x, win.y, win.width, soffit * 2.4);
-    ellipse(ctx, win.x + win.width * .28, win.y + 4, win.width * .24, 28,
-      radial(ctx, win.x + win.width * .28, win.y + 4, win.width * .24, ['rgba(246,192,232,.18)', 'rgba(246,192,232,0)']));
-    ellipse(ctx, win.x + win.width * .72, win.y + 4, win.width * .24, 28,
-      radial(ctx, win.x + win.width * .72, win.y + 4, win.width * .24, ['rgba(154,234,232,.16)', 'rgba(154,234,232,0)']));
+    // 1a. Parois latérales trapézoïdales en verre fumé et montants métalliques de profondeur.
+    const leftWall = [[win.x, win.y], [back.x, back.y], [back.x, bB], [win.x, wB]];
+    const rightWall = [[bR, back.y], [wR, win.y], [wR, wB], [bR, bB]];
+    quad(ctx, leftWall, linear(ctx, win.x, 0, back.x, 0, ['rgba(12,12,30,.54)', 'rgba(28,22,56,.22)']));
+    quad(ctx, rightWall, linear(ctx, wR, 0, bR, 0, ['rgba(12,12,30,.54)', 'rgba(28,22,56,.22)']));
 
-    // Colonnes LED latérales très fines encadrant la vitrine.
-    line(ctx, win.x + 6, win.y + 18, win.x + 6, floorY - 8,
-      linear(ctx, 0, win.y, 0, floorY, ['rgba(242,182,226,.05)', 'rgba(242,182,226,.45)', 'rgba(148,230,228,.35)', 'rgba(163,136,232,.08)']), 1.8);
-    line(ctx, win.x + win.width - 6, win.y + 18, win.x + win.width - 6, floorY - 8,
-      linear(ctx, 0, win.y, 0, floorY, ['rgba(154,228,234,.05)', 'rgba(154,228,234,.45)', 'rgba(226,162,216,.35)', 'rgba(163,136,232,.08)']), 1.8);
+    for (const t of [.38, .72]) {
+      const lx = mix(win.x, back.x, t);
+      const lTop = mix(win.y, back.y, t);
+      const lBot = mix(wB, bB, t);
+      line(ctx, lx, lTop, lx, lBot, 'rgba(218,210,255,.10)', 1);
 
-    // 2. Tablette vitrée fumée semi-transparente (laisse voir les étoiles et feux d'artifice).
-    ctx.fillStyle = linear(ctx, 0, floorY, 0, win.y + win.height, ['rgba(10,12,30,.22)', 'rgba(14,11,34,.36)', 'rgba(18,12,38,.52)']);
-    ctx.fillRect(win.x, floorY, win.width, floorH + 2);
-    const gridSteps = Math.max(8, Math.round(win.width / 82));
-    const cxWin = win.x + win.width * .5;
-    for (let i = 1; i < gridSteps; i++) {
-      const gx = win.x + (win.width * i) / gridSteps;
-      line(ctx, gx, floorY + 2, cxWin + (gx - cxWin) * 1.18, win.y + win.height, 'rgba(218,210,255,.07)', 1);
+      const rx = mix(wR, bR, t);
+      line(ctx, rx, lTop, rx, lBot, 'rgba(218,210,255,.10)', 1);
     }
-    line(ctx, win.x + 2, floorY + .5, win.x + win.width - 2, floorY + .5,
-      linear(ctx, win.x, floorY, win.x + win.width, floorY, ['rgba(244,210,242,.22)', 'rgba(164,240,236,.52)', 'rgba(208,194,250,.5)', 'rgba(244,210,242,.22)']), 1.4);
-    line(ctx, win.x + 4, floorY + 2.2, win.x + win.width - 4, floorY + 2.2, 'rgba(8,6,18,.38)', 1.2);
 
-    // 3. Double portique supérieur en titane usiné + supports boulonnés.
-    const railX = win.x + 6;
-    const railW = win.width - 12;
-    const railH = Math.round(11 * unit);
-    const backRailY = railY - Math.round(6 * unit);
-    box(ctx, railX, backRailY, railW, Math.max(4, Math.round(4.5 * unit)), 2,
+    // Liserés LED verticaux aux quatre arêtes intérieures (plus vifs devant, adoucis au fond).
+    line(ctx, win.x + 5, win.y + 14, win.x + 5, wB - 14,
+      linear(ctx, 0, win.y, 0, wB, ['rgba(242,182,226,.08)', 'rgba(242,182,226,.52)', 'rgba(148,230,228,.38)', 'rgba(163,136,232,.10)']), 2);
+    line(ctx, wR - 5, win.y + 14, wR - 5, wB - 14,
+      linear(ctx, 0, win.y, 0, wB, ['rgba(154,228,234,.08)', 'rgba(154,228,234,.52)', 'rgba(226,162,216,.38)', 'rgba(163,136,232,.10)']), 2);
+    line(ctx, back.x + 2, back.y + 8, back.x + 2, bB - 8, 'rgba(242,182,226,.20)', 1.1);
+    line(ctx, bR - 2, back.y + 8, bR - 2, bB - 8, 'rgba(154,228,234,.20)', 1.1);
+
+    // 1b. Plafond incliné 2.5D + puits lumineux LED et cônes zénithaux doux.
+    const ceilPts = [[win.x, win.y], [wR, win.y], [bR, back.y], [back.x, back.y]];
+    quad(ctx, ceilPts, linear(ctx, 0, win.y, 0, back.y, ['rgba(14,12,28,.82)', 'rgba(34,28,62,.52)']));
+    if (brushH) quad(ctx, ceilPts, brushH);
+
+    for (const [u0, u1, tint] of [
+      [.16, .34, 'rgba(246,192,232,.22)'],
+      [.41, .59, 'rgba(255,244,252,.24)'],
+      [.66, .84, 'rgba(154,234,232,.22)']
+    ]) {
+      const p0 = .24;
+      const p1 = .72;
+      const fl = mix(win.x, wR, u0);
+      const fr = mix(win.x, wR, u1);
+      const bl = mix(back.x, bR, u0);
+      const br = mix(back.x, bR, u1);
+      const panelPts = [
+        [mix(fl, bl, p0), mix(win.y, back.y, p0)],
+        [mix(fr, br, p0), mix(win.y, back.y, p0)],
+        [mix(fr, br, p1), mix(win.y, back.y, p1)],
+        [mix(fl, bl, p1), mix(win.y, back.y, p1)]
+      ];
+      quad(ctx, panelPts, tint, 'rgba(255,255,255,.28)', .9);
+      const cxLight = (fl + fr) * .5;
+      const cyLight = mix(win.y, back.y, .5);
+      ellipse(ctx, cxLight, cyLight + 28 * unit, win.width * .18, 46 * unit,
+        radial(ctx, cxLight, cyLight + 28 * unit, win.width * .18, [tint, 'rgba(255,255,255,0)']));
+    }
+
+    // Rails latéraux en perspective sur lesquels repose le pont du portique.
+    const sideTrack = (x0, y0, x1, y1) => {
+      line(ctx, x0, y0, x1, y1, '#100e1c', 7 * unit);
+      line(ctx, x0, y0, x1, y1, linear(ctx, x0, y0, x1, y1, ['#b8b0de', '#d27fad88', '#463c62']), 3.8 * unit);
+      line(ctx, x0, y0 - 1.2 * unit, x1, y1 - 1.2 * unit, 'rgba(255,248,255,.45)', 1);
+    };
+    sideTrack(win.x + 2, win.y + 4, back.x + 2, back.y + 4);
+    sideTrack(wR - 2, win.y + 4, bR - 2, back.y + 4);
+
+    // 1c. Plancher trapézoïdal en verre fumé avec grille en perspective vers `vp` et raccourcissement de profondeur.
+    const floorPts = [[back.x, floorBackY], [bR, floorBackY], [wR, floorFrontY], [win.x, floorFrontY]];
+    quad(ctx, floorPts, linear(ctx, 0, floorBackY, 0, floorFrontY, ['rgba(10,12,30,.20)', 'rgba(14,11,34,.36)', 'rgba(18,12,38,.56)']));
+
+    // Lignes radiales convergeant vers le point de fuite `vp`.
+    const colCount = Math.max(8, Math.round(win.width / 86));
+    for (let i = 1; i < colCount; i++) {
+      const t = i / colCount;
+      const bx = mix(back.x, bR, t);
+      const fx = mix(win.x, wR, t);
+      line(ctx, bx, floorBackY, fx, floorFrontY, 'rgba(220,212,255,.10)', 1);
+    }
+    // Lignes horizontales raccourcies par la perspective (plus serrées au fond, plus larges devant).
+    for (const zLine of [.25, .52, .78]) {
+      const pLine = Math.pow(zLine, 1.18);
+      const ly = mix(floorBackY, floorFrontY, pLine);
+      const lx0 = mix(back.x, win.x, pLine);
+      const lx1 = mix(bR, wR, pLine);
+      line(ctx, lx0, ly, lx1, ly, 'rgba(220,212,255,.08)', 1);
+    }
+
+    // Arêtes réfractives avant et arrière du plancher vitré.
+    line(ctx, back.x + 2, floorBackY, bR - 2, floorBackY, 'rgba(182,236,242,.26)', 1.1);
+    line(ctx, win.x + 2, floorFrontY - 1, wR - 2, floorFrontY - 1,
+      linear(ctx, win.x, floorFrontY, wR, floorFrontY, ['rgba(244,210,242,.28)', 'rgba(164,240,236,.58)', 'rgba(208,194,250,.55)', 'rgba(244,210,242,.28)']), 1.6);
+
+    // 1d. Arêtes diagonales 3D reliant la vitre avant à la vitre arrière + cadre chromé du fond.
+    line(ctx, win.x, win.y, back.x, back.y, 'rgba(235,220,255,.26)', 1.2);
+    line(ctx, wR, win.y, bR, back.y, 'rgba(186,240,242,.26)', 1.2);
+    line(ctx, win.x, wB, back.x, bB, 'rgba(235,220,255,.22)', 1.2);
+    line(ctx, wR, wB, bR, bB, 'rgba(186,240,242,.22)', 1.2);
+
+    ctx.beginPath();
+    ctx.roundRect(back.x, back.y, back.width, back.height, back.radius);
+    ctx.strokeStyle = linear(ctx, back.x, back.y, bR, bB, ['rgba(186,180,230,.38)', 'rgba(232,168,214,.34)', 'rgba(134,224,220,.36)', 'rgba(163,136,232,.34)']);
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    // 1e. Pont du portique 2.5D encastré à mi-profondeur entre `railLeft` et `railRight`.
+    const railW = railRight - railLeft;
+    const railH = Math.round(10.5 * unit);
+    const backRailY = railY - Math.round(5.5 * unit);
+    box(ctx, railLeft, backRailY, railW, Math.max(4, Math.round(4.2 * unit)), 2,
       linear(ctx, 0, backRailY, 0, backRailY + 5, ['#161322', '#8f84b4', '#2b2440']), '#0c0a16', .8);
 
-    box(ctx, railX, railY, railW, railH, Math.round(4.5 * unit),
+    box(ctx, railLeft, railY, railW, railH, Math.round(4 * unit),
       linear(ctx, 0, railY, 0, railY + railH, ['#171424', '#f2ebfe', '#b996df', '#566088', '#c88f68', '#12101d']), '#0c0a16', 1);
-    box(ctx, railX, railY, railW, railH, Math.round(4.5 * unit),
-      linear(ctx, railX, railY, railX + railW, railY, ['#a2abe130', '#d27fad38', '#e4b69f30', '#58a89a38', '#9870db38', '#d27fad28']));
-    line(ctx, railX + 4, railY + railH * .24, railX + railW - 4, railY + railH * .24, 'rgba(255,248,255,.72)', 1.25);
+    box(ctx, railLeft, railY, railW, railH, Math.round(4 * unit),
+      linear(ctx, railLeft, railY, railRight, railY, ['#a2abe130', '#d27fad38', '#e4b69f30', '#58a89a38', '#9870db38', '#d27fad28']));
+    line(ctx, railLeft + 4, railY + railH * .24, railRight - 4, railY + railH * .24, 'rgba(255,248,255,.72)', 1.2);
 
-    const brkW = Math.round(11 * unit);
-    const brkH = Math.round(22 * unit);
-    box(ctx, railX - 2, railY - 6 * unit, brkW, brkH, 3, linear(ctx, railX, railY, railX + brkW, railY + brkH, ['#463c62', '#1b172a']), '#0c0a16', 1);
-    box(ctx, railX + railW - brkW + 2, railY - 6 * unit, brkW, brkH, 3, linear(ctx, railX + railW - brkW, railY, railX + railW, railY + brkH, ['#463c62', '#1b172a']), '#0c0a16', 1);
-    screw(ctx, railX + brkW * .42, railY + railH * .5, Math.max(2.2, 2.5 * unit));
-    screw(ctx, railX + railW - brkW * .42, railY + railH * .5, Math.max(2.2, 2.5 * unit));
+    // Chariots d'extrémité fixés aux rails latéraux en perspective.
+    const brkW = Math.round(12 * unit);
+    const brkH = Math.round(21 * unit);
+    box(ctx, railLeft - 4, railY - 6 * unit, brkW, brkH, 3, linear(ctx, railLeft, railY, railLeft + brkW, railY + brkH, ['#544874', '#1b172a']), '#0c0a16', 1);
+    box(ctx, railRight - brkW + 4, railY - 6 * unit, brkW, brkH, 3, linear(ctx, railRight - brkW, railY, railRight, railY + brkH, ['#544874', '#1b172a']), '#0c0a16', 1);
+    screw(ctx, railLeft + brkW * .35, railY + railH * .5, Math.max(2.1, 2.4 * unit));
+    screw(ctx, railRight - brkW * .35, railY + railH * .5, Math.max(2.1, 2.4 * unit));
     ctx.restore();
 
-    // 4. Châssis architectural pleine page en titane irisé brossé (découpé autour de win).
+    // 2. Châssis architectural extérieur 2.5D (découpé autour de win).
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, W, H);
     ctx.roundRect(win.x, win.y, win.width, win.height, win.radius);
     ctx.clip('evenodd');
 
-    // Corps principal brossé et irisé.
     ctx.fillStyle = linear(ctx, 0, 0, W, H, ['#1c182c', '#2a243e', '#1a1728', '#25203a', '#141220']);
     ctx.fillRect(0, 0, W, H);
     ctx.fillStyle = linear(ctx, 0, 0, W, 0, [
@@ -376,7 +538,7 @@
       ctx.fillRect(0, 0, W, H);
     }
 
-    // Montants latéraux verticaux usinés avec biseau métallique.
+    // Montants latéraux verticaux usinés.
     ctx.fillStyle = linear(ctx, 0, 0, sideW, 0, ['#161322', '#4c436b', '#a89bd044', '#262038', '#110f1c']);
     ctx.fillRect(0, 0, sideW, H - deckH);
     ctx.fillStyle = linear(ctx, W - sideW, 0, W, 0, ['#110f1c', '#262038', '#7ac7d644', '#4c436b', '#161322']);
@@ -387,50 +549,68 @@
       ctx.fillRect(W - sideW, 0, sideW, H - deckH);
     }
 
-    // Poutre supérieure & reflets studio.
-    ctx.fillStyle = linear(ctx, 0, 0, 0, topH, ['#2e2745', '#1b182c', '#131120']);
+    // Poutre supérieure & ombre de corniche.
+    ctx.fillStyle = linear(ctx, 0, 0, 0, topH, ['#322b4c', '#1c182e', '#12101e']);
     ctx.fillRect(0, 0, W, topH);
-    line(ctx, 0, 1.5, W, 1.5, 'rgba(255,244,252,.32)', 1.5);
-    line(ctx, sideW * .5, topH - 1, W - sideW * .5, topH - 1, 'rgba(10,8,18,.85)', 1.5);
+    line(ctx, 0, 1.5, W, 1.5, 'rgba(255,244,252,.34)', 1.5);
+    line(ctx, sideW * .5, topH - 1, W - sideW * .5, topH - 1, 'rgba(10,8,18,.88)', 1.6);
 
-    // Pupitre incliné 3D en bas de l'écran.
+    // Console inférieure à deux plans 2.5D : plateau incliné + façade verticale sombre.
     const deckY = H - deckH;
-    ctx.fillStyle = linear(ctx, 0, deckY, 0, H, ['#4a4168', '#2a243e', '#1a1728', '#110f1d']);
-    ctx.fillRect(0, deckY, W, deckH);
+    const ridgeY = H - Math.round(deckH * .38);
+
+    // Plan supérieur incliné (attrape la lumière).
+    ctx.fillStyle = linear(ctx, 0, deckY, 0, ridgeY, ['#564b78', '#332b4c', '#221d36']);
+    ctx.fillRect(0, deckY, W, ridgeY - deckY);
     ctx.fillStyle = linear(ctx, 0, deckY, W, deckY, [
       'rgba(162,171,225,.14)', 'rgba(210,127,173,.18)', 'rgba(228,182,159,.15)', 'rgba(106,204,200,.18)', 'rgba(163,136,232,.16)'
     ]);
-    ctx.fillRect(0, deckY, W, Math.round(deckH * .24));
+    ctx.fillRect(0, deckY, W, ridgeY - deckY);
     if (brushH) {
       ctx.fillStyle = brushH;
-      ctx.fillRect(0, deckY, W, deckH);
+      ctx.fillRect(0, deckY, W, ridgeY - deckY);
     }
+    // Biseaux angulaires latéraux du pupitre incliné.
+    line(ctx, sideW, deckY + 2, sideW * .35, ridgeY - 1, 'rgba(255,244,252,.22)', 1.2);
+    line(ctx, W - sideW, deckY + 2, W - sideW * .35, ridgeY - 1, 'rgba(172,236,242,.22)', 1.2);
+
+    // Plan inférieur vertical (façade sombre recevant le HUD).
+    ctx.fillStyle = linear(ctx, 0, ridgeY, 0, H, ['#1c182c', '#12101e', '#0c0a14']);
+    ctx.fillRect(0, ridgeY, W, H - ridgeY);
+    if (brushH) {
+      ctx.fillStyle = brushH;
+      ctx.fillRect(0, ridgeY, W, H - ridgeY);
+    }
+
+    // Arête frontale lumineuse séparant le plateau incliné de la façade verticale.
     line(ctx, 0, deckY + 1, W, deckY + 1,
       linear(ctx, 0, deckY, W, deckY, ['#f2d4ee88', '#b8ece899', '#d2c0fa88', '#f2d4ee88']), 1.8);
-    line(ctx, sideW, deckY + 6, W - sideW, deckY + 6, 'rgba(255,248,255,.16)', 1);
+    line(ctx, 0, ridgeY, W, ridgeY,
+      linear(ctx, 0, ridgeY, W, ridgeY, ['rgba(242,212,238,.22)', 'rgba(184,236,232,.56)', 'rgba(210,192,250,.56)', 'rgba(242,212,238,.22)']), 1.6);
+    line(ctx, 0, ridgeY + 2, W, ridgeY + 2, 'rgba(4,4,12,.75)', 1.6);
 
-    // Rainures usinées décoratives sur les ailes latérales du pupitre (écrans larges).
+    // Rainures usinées sur les ailes du plateau incliné (écrans larges).
     if (!compact && W > 880) {
       const ventW = Math.min(92, (W - 560) * .28);
       for (const vx of [sideW + 24, W - sideW - 24 - ventW]) {
         for (let k = 0; k < 3; k++) {
-          const vy = deckY + 26 + k * 14;
-          box(ctx, vx, vy, ventW, 5, 2.5, '#0e0c18', 'rgba(255,246,255,.16)', .9);
+          const vy = deckY + 18 + k * 12;
+          box(ctx, vx, vy, ventW, 4.5, 2.2, '#0e0c18', 'rgba(255,246,255,.16)', .9);
         }
       }
     }
     ctx.restore();
 
-    // 5. Collerette biseautée chromée autour de la vitrine transparente.
+    // 3. Collerette biseautée chromée autour de la vitrine avant.
     const bezel = Math.round(clamp(sideW * .24, 5, 9));
     ctx.save();
     ctx.beginPath();
     ctx.roundRect(win.x - bezel, win.y - bezel, win.width + bezel * 2, win.height + bezel * 2, win.radius + bezel);
     ctx.roundRect(win.x, win.y, win.width, win.height, win.radius);
     ctx.clip('evenodd');
-    ctx.fillStyle = linear(ctx, win.x, win.y, win.x + win.width, win.y + win.height, prismTrim);
+    ctx.fillStyle = linear(ctx, win.x, win.y, wR, wB, prismTrim);
     ctx.fillRect(win.x - bezel, win.y - bezel, win.width + bezel * 2, win.height + bezel * 2);
-    ctx.fillStyle = linear(ctx, win.x, win.y, win.x + win.width, win.y, ['rgba(12,10,20,.55)', 'rgba(255,255,255,.28)', 'rgba(18,16,30,.2)', 'rgba(255,255,255,.26)', 'rgba(12,10,20,.6)']);
+    ctx.fillStyle = linear(ctx, win.x, win.y, wR, win.y, ['rgba(12,10,20,.55)', 'rgba(255,255,255,.28)', 'rgba(18,16,30,.2)', 'rgba(255,255,255,.26)', 'rgba(12,10,20,.6)']);
     ctx.fillRect(win.x - bezel, win.y - bezel, win.width + bezel * 2, win.height + bezel * 2);
     ctx.restore();
 
@@ -442,11 +622,11 @@
 
     ctx.beginPath();
     ctx.roundRect(win.x, win.y, win.width, win.height, win.radius);
-    ctx.strokeStyle = 'rgba(255,244,252,.42)';
+    ctx.strokeStyle = 'rgba(255,244,252,.44)';
     ctx.lineWidth = 1.25;
     ctx.stroke();
 
-    // 6. Fronton lumineux « 2027 » intégré à la poutre supérieure.
+    // 4. Fronton lumineux « 2027 » intégré à la poutre supérieure.
     const marqW = Math.round(clamp(win.width * .42, 168, 320));
     const marqH = Math.round(topH * .72);
     const marqX = Math.round((W - marqW) / 2);
@@ -481,35 +661,52 @@
     star(ctx, marqX + 26, marqY + marqH * .5, 6.2, '#e8c4f4');
     star(ctx, marqX + marqW - 26, marqY + marqH * .5, 6.2, '#b6eee5');
 
-    // 7. Baie du pupitre de commandes encastrée au centre (alignée avec .npv-console).
-    const bayW = Math.min(win.width - 20, compact ? 360 : 464);
+    // 5. Baie trapézoïdale 2.5D encastrée sur le plateau incliné (alignée avec .npv-console).
+    const bayW = Math.min(win.width - 24, compact ? 360 : 464);
     const bayH = Math.round(clamp(deckH * .49, 64, 92));
-    const bayX = Math.round((W - bayW) / 2);
-    const bayY = Math.round(H - deckH * .42 - bayH);
-    box(ctx, bayX - 3, bayY - 3, bayW + 6, bayH + 6, 16,
-      linear(ctx, bayX, bayY, bayX + bayW, bayY + bayH, ['#302845', '#9d88c9', '#d27fad', '#70c4be', '#746bc4', '#241e36']), '#0e0c18', 1.4);
-    box(ctx, bayX, bayY, bayW, bayH, 13,
-      linear(ctx, bayX, bayY, bayX, bayY + bayH, ['#131120', '#201c34', '#161326']), '#0a0914', 1.2);
-    line(ctx, bayX + 12, bayY + 2.5, bayX + bayW - 12, bayY + 2.5, 'rgba(255,244,252,.22)', 1);
+    const bayTopY = Math.round(H - deckH * .41 - bayH);
+    const bayBotY = bayTopY + bayH;
+    const bayTopL = Math.round(W * .5 - (bayW - 22) * .5);
+    const bayTopR = Math.round(W * .5 + (bayW - 22) * .5);
+    const bayBotL = Math.round(W * .5 - (bayW + 10) * .5);
+    const bayBotR = Math.round(W * .5 + (bayW + 10) * .5);
 
-    // Logements circulaires usinés sous les deux leviers et le bouton GO.
-    const wellY = bayY + bayH * .55;
-    for (const wx of [bayX + bayW * .19, bayX + bayW * .81]) {
-      ellipse(ctx, wx, wellY + bayH * .16, 20, 7.5, '#0b0914');
+    // Cadre chromé extérieur en trapèze.
+    quad(ctx,
+      [[bayTopL - 4, bayTopY - 3], [bayTopR + 4, bayTopY - 3], [bayBotR + 5, bayBotY + 3], [bayBotL - 5, bayBotY + 3]],
+      linear(ctx, bayBotL, bayTopY, bayBotR, bayBotY, ['#302845', '#9d88c9', '#d27fad', '#70c4be', '#746bc4', '#241e36']),
+      '#0e0c18', 1.4
+    );
+    // Fond encastré sombre avec ombre intérieure haute et biseau lumineux bas.
+    quad(ctx,
+      [[bayTopL, bayTopY], [bayTopR, bayTopY], [bayBotR, bayBotY], [bayBotL, bayBotY]],
+      linear(ctx, 0, bayTopY, 0, bayBotY, ['#0c0a16', '#1e1a33', '#151224']),
+      '#090812', 1.2
+    );
+    line(ctx, bayTopL + 8, bayTopY + 3, bayTopR - 8, bayTopY + 3, 'rgba(6,5,14,.85)', 2.4);
+    line(ctx, bayBotL + 8, bayBotY - 1.5, bayBotR - 8, bayBotY - 1.5, 'rgba(255,244,252,.22)', 1);
+
+    // Logements elliptiques en perspective sous les leviers et le bouton GO.
+    const wellY = bayTopY + bayH * .56;
+    const bayMidL = (bayTopL + bayBotL) * .5;
+    const bayMidR = (bayTopR + bayBotR) * .5;
+    const bayMidW = bayMidR - bayMidL;
+    for (const wx of [bayMidL + bayMidW * .19, bayMidL + bayMidW * .81]) {
+      ellipse(ctx, wx, wellY + bayH * .16, 20, 7.5, '#090712');
       ellipse(ctx, wx, wellY + bayH * .16, 16, 5.5, 'rgba(255,244,252,.09)');
     }
-    ellipse(ctx, W * .5, wellY, 48, 22, 'rgba(8,7,18,.75)');
+    ellipse(ctx, W * .5, wellY, 48, 22, 'rgba(8,7,18,.78)');
 
-    // Rivets d'angle du châssis et de la baie de commande.
+    // Rivets d'angle du châssis et de la baie trapézoïdale.
     const screwPad = Math.max(8, sideW * .5);
     screw(ctx, screwPad, topH * .5, 3.6);
     screw(ctx, W - screwPad, topH * .5, 3.6);
-    screw(ctx, screwPad, floorY, 3.4);
-    screw(ctx, W - screwPad, floorY, 3.4);
-    screw(ctx, bayX + 9, bayY + 9, 2.8);
-    screw(ctx, bayX + bayW - 9, bayY + 9, 2.8);
-    screw(ctx, bayX + 9, bayY + bayH - 9, 2.8);
-    screw(ctx, bayX + bayW - 9, bayY + bayH - 9, 2.8);
+    screw(ctx, screwPad, deckY - 16, 3.4);
+    screw(ctx, W - screwPad, deckY - 16, 3.4);
+    screw(ctx, bayTopL + 8, bayTopY + 8, 2.7);
+    screw(ctx, bayTopR - 8, bayTopY + 8, 2.7);
+    screw(ctx, bayBotL + 10, bayBotY - 8, 2.7);
+    screw(ctx, bayBotR - 10, bayBotY - 8, 2.7);
   }
 
   // Rendu d'une capsule transparente en cristal dichroïque contenant une carte « VŒU » illustrée.
@@ -1073,25 +1270,26 @@
     paintClawPart(ctx, sprites.head, x, graspY, scale);
   }
 
-  // Reflets discrets de verre trempé transparent laissant pleinement apparaître le ciel étoilé.
-  function paintGlassReflection(ctx, layout) {
+  // Reflets discrets de verre trempé transparent avec léger décalage parallaxe.
+  function paintGlassReflection(ctx, layout, parallax = { x: 0, y: 0 }) {
     const { win } = layout;
+    const shift = parallax.x * 1.15;
     ctx.beginPath();
-    ctx.moveTo(win.x + win.width * .05, win.y);
-    ctx.lineTo(win.x + win.width * .17, win.y);
-    ctx.lineTo(win.x + win.width * .06, win.y + win.height);
-    ctx.lineTo(win.x, win.y + win.height);
+    ctx.moveTo(win.x + win.width * .05 + shift, win.y);
+    ctx.lineTo(win.x + win.width * .17 + shift, win.y);
+    ctx.lineTo(win.x + win.width * .06 + shift, win.y + win.height);
+    ctx.lineTo(win.x + shift, win.y + win.height);
     ctx.closePath();
-    ctx.fillStyle = linear(ctx, win.x, win.y, win.x + win.width * .16, win.y + win.height * .7, ['rgba(255,244,255,.07)', 'rgba(182,238,248,.015)', 'rgba(182,238,248,0)']);
+    ctx.fillStyle = linear(ctx, win.x + shift, win.y, win.x + win.width * .16 + shift, win.y + win.height * .7, ['rgba(255,244,255,.07)', 'rgba(182,238,248,.015)', 'rgba(182,238,248,0)']);
     ctx.fill();
 
     ctx.beginPath();
-    ctx.moveTo(win.x + win.width * .84, win.y);
-    ctx.lineTo(win.x + win.width * .95, win.y);
-    ctx.lineTo(win.x + win.width * .86, win.y + win.height);
-    ctx.lineTo(win.x + win.width * .78, win.y + win.height);
+    ctx.moveTo(win.x + win.width * .84 + shift, win.y);
+    ctx.lineTo(win.x + win.width * .95 + shift, win.y);
+    ctx.lineTo(win.x + win.width * .86 + shift, win.y + win.height);
+    ctx.lineTo(win.x + win.width * .78 + shift, win.y + win.height);
     ctx.closePath();
-    ctx.fillStyle = linear(ctx, win.x + win.width * .84, win.y, win.x + win.width * .9, win.y + win.height * .7, ['rgba(220,212,255,.06)', 'rgba(244,200,232,.015)', 'rgba(244,200,232,0)']);
+    ctx.fillStyle = linear(ctx, win.x + win.width * .84 + shift, win.y, win.x + win.width * .9 + shift, win.y + win.height * .7, ['rgba(220,212,255,.06)', 'rgba(244,200,232,.015)', 'rgba(244,200,232,0)']);
     ctx.fill();
 
     line(ctx, win.x + 20, win.y + 4, win.x + win.width - 20, win.y + 4,
@@ -1103,51 +1301,77 @@
     ctx.stroke();
   }
 
-  // Compose une image complète du canvas dans l'ordre de profondeur :
-  // châssis transparent → reflets tablette → pile arrière → passe arrière pince → capsules → ombres → passe avant pince → éclats → vitre.
-  function drawScene(ctx, cabinet, frame, clawSprites, layout) {
-    const { W, H, win, gripOffset, unit, pile, targets } = layout;
+  // Dessine une capsule posée sur le plancher vitré 2.5D avec son reflet miroir et son ombre de contact.
+  function drawFloorCapsule(ctx, capsule, unit, dx = 0, dy = 0, reflectionAlpha = .19, shadowAlpha = .62, dimAlpha = 0) {
+    const cx = capsule.x + dx;
+    const cy = capsule.y + dy;
+    const groundY = (capsule.groundY ?? (capsule.y + capsule.radius * .9)) + dy;
+
+    ctx.save();
+    ctx.globalAlpha = reflectionAlpha;
+    ctx.translate(cx, groundY + capsule.radius * .34);
+    ctx.scale(1, -.38);
+    paintCapsule(ctx, capsule, { x: 0, y: 0 });
+    ctx.restore();
+
+    ellipse(ctx, cx, groundY, capsule.radius * .98, 5.8 * unit, `rgba(6,5,16,${shadowAlpha})`);
+    paintCapsule(ctx, capsule, { x: cx, y: cy });
+
+    if (dimAlpha > 0) {
+      ellipse(ctx, cx, cy, capsule.radius, capsule.radius, `rgba(14,12,34,${dimAlpha})`);
+    }
+  }
+
+  // Compose une image complète du canvas 2.5D dans l'ordre Z exact :
+  // châssis → rangée arrière → ombre portée pince → passe arrière pince → cibles → capsule saisie → passe avant pince → premier plan → vitre.
+  function drawScene(ctx, cabinet, frame, clawSprites, layout, parallax = { x: 0, y: 0 }) {
+    const { W, H, win, gripOffset, targetFloorY, homeY, unit, pileBack, targets, pileFront } = layout;
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(cabinet, 0, 0, W, H);
     ctx.save();
     insideGlass(ctx, win);
 
-    // Reflets doux des capsules sur la tablette de verre fumé.
-    for (const capsule of pile) {
-      const groundY = capsule.y + capsule.radius * .92;
-      ctx.save();
-      ctx.globalAlpha = .16;
-      ctx.translate(capsule.x, groundY + capsule.radius * .34);
-      ctx.scale(1, -.36);
-      paintCapsule(ctx, capsule, { x: 0, y: 0 });
-      ctx.restore();
-      ellipse(ctx, capsule.x, groundY, capsule.radius * .95, 5.5 * unit, 'rgba(6,5,16,.58)');
-      paintCapsule(ctx, capsule);
+    // 1. Rangée arrière (profondeur lointaine avec léger voile atmosphérique et parallaxe inverse).
+    for (const capsule of pileBack) {
+      drawFloorCapsule(ctx, capsule, unit, -parallax.x * .55, -parallax.y * .32, .14, .48, .18);
     }
 
+    // 2. Ombre dynamique projetée par la pince sur le plancher vitré selon sa hauteur.
+    const dropRange = Math.max(40, targetFloorY - gripOffset - homeY);
+    const hNorm = clamp((frame.y - homeY) / dropRange, 0, 1);
+    const shadowRx = mix(50, 25, hNorm) * unit;
+    const shadowRy = mix(11, 5.8, hNorm) * unit;
+    const shadowAlpha = mix(.18, .50, hNorm);
+    ellipse(ctx, frame.x, targetFloorY, shadowRx, shadowRy,
+      radial(ctx, frame.x, targetFloorY, shadowRx, [`rgba(6,5,16,${shadowAlpha.toFixed(2)})`, 'rgba(6,5,16,0)']));
+
+    // 3. Passe arrière de la pince + rangée jouable au plan médian (parallaxe nul pour préserver la précision).
     paintClawBack(ctx, frame, clawSprites, layout);
     const targetCapsule = frame.target >= 0 ? targets[frame.target] : null;
     targets.forEach((capsule, index) => {
       if (!frame.held || frame.target !== index) {
-        const groundY = capsule.y + capsule.radius * .92;
-        ctx.save();
-        ctx.globalAlpha = .19;
-        ctx.translate(capsule.x, groundY + capsule.radius * .38);
-        ctx.scale(1, -.42);
-        paintCapsule(ctx, capsule, { x: 0, y: 0 });
-        ctx.restore();
-        ellipse(ctx, capsule.x, groundY, capsule.radius * .98, 6 * unit, 'rgba(6,5,16,.62)');
-        paintCapsule(ctx, capsule);
+        drawFloorCapsule(ctx, capsule, unit, 0, 0, .19, .62, 0);
       }
     });
 
+    // 4. Capsule saisie (grossit légèrement en avançant à l'ouverture) + ombres de contact + passe avant de la pince.
     if (frame.held && targetCapsule) {
-      paintCapsule(ctx, targetCapsule, { x: frame.x, y: frame.y + gripOffset, split: frame.split });
+      const popScale = 1 + frame.split * .14;
+      ctx.save();
+      ctx.translate(frame.x, frame.y + gripOffset);
+      ctx.scale(popScale, popScale);
+      paintCapsule(ctx, targetCapsule, { x: 0, y: 0, split: frame.split });
+      ctx.restore();
       paintClawContactShadows(ctx, frame, clawSprites, targetCapsule, frame.x, frame.y + gripOffset, layout);
     } else if (targetCapsule && frame.open < .72) {
       paintClawContactShadows(ctx, frame, clawSprites, targetCapsule, targetCapsule.x, targetCapsule.y, layout);
     }
     paintClawFront(ctx, frame, clawSprites, layout);
+
+    // 5. Capsules au premier plan (parallaxe directe pour accentuer le relief 2.5D).
+    for (const capsule of pileFront) {
+      drawFloorCapsule(ctx, capsule, unit, parallax.x * .55, parallax.y * .32, .22, .68, 0);
+    }
 
     if (frame.split > 0 && targetCapsule) {
       ctx.save();
@@ -1163,7 +1387,7 @@
           (3 + i % 3) * frame.split * unit, color);
       }
     }
-    paintGlassReflection(ctx, layout);
+    paintGlassReflection(ctx, layout, parallax);
     ctx.restore();
   }
 
@@ -1218,6 +1442,11 @@
     let layout = computeLayout(1000, 650);
     let positionRatio = .5;
     let frame = { x: layout.homeX, y: layout.homeY, open: clawSpec.openRest, target: -1, held: false, split: 0 };
+    let targetPx = 0;
+    let targetPy = 0;
+    let curPx = 0;
+    let curPy = 0;
+    let parallaxRaf = 0;
 
     function currentX() {
       const minX = layout.targets[0].x;
@@ -1230,7 +1459,30 @@
     }
 
     function draw() {
-      if (ctx && cabinetCtx) drawScene(ctx, cabinet, frame, clawSprites, layout);
+      if (ctx && cabinetCtx) {
+        drawScene(ctx, cabinet, frame, clawSprites, layout, {
+          x: curPx * 11 * layout.unit,
+          y: curPy * 5 * layout.unit
+        });
+      }
+    }
+
+    function stepParallax() {
+      curPx += (targetPx - curPx) * .12;
+      curPy += (targetPy - curPy) * .12;
+      draw();
+      if (Math.abs(targetPx - curPx) < .002 && Math.abs(targetPy - curPy) < .002) {
+        curPx = targetPx;
+        curPy = targetPy;
+        parallaxRaf = 0;
+        draw();
+        return;
+      }
+      parallaxRaf = requestAnimationFrame(stepParallax);
+    }
+
+    function kickParallax() {
+      if (!parallaxRaf) parallaxRaf = requestAnimationFrame(stepParallax);
     }
 
     function loadClawSprites() {
@@ -1270,6 +1522,22 @@
       resize();
       const observer = new ResizeObserver(resize);
       observer.observe(canvas.parentElement || canvas);
+
+      root.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'touch' || reducedMotion.matches || !gameStarted) return;
+        const rect = root.getBoundingClientRect();
+        if (!rect.width || !rect.height) return;
+        targetPx = clamp(((e.clientX - rect.left) / rect.width) * 2 - 1, -1, 1);
+        targetPy = clamp(((e.clientY - rect.top) / rect.height) * 2 - 1, -1, 1);
+        kickParallax();
+      });
+
+      root.addEventListener('pointerleave', () => {
+        if (!targetPx && !targetPy) return;
+        targetPx = 0;
+        targetPy = 0;
+        kickParallax();
+      });
     }
 
     return {
@@ -1732,10 +2000,13 @@
   }
 
   // Lance la transition de l'écran d'introduction vers l'écran de jeu.
-  function startGame() {
+  async function startGame() {
     if (gameStarted || starting) return;
     starting = true;
     if (startButton) startButton.disabled = true;
+    if (!soundEnabled && !userMutedSound) {
+      await enableAudio(false);
+    }
     playCue([[523, 0, .09], [659, .06, .11], [784, .12, .18]]);
     if (reducedMotion.matches) {
       revealGame();
@@ -1778,7 +2049,222 @@
   let drawing = false;
   let replayAfterClose = false;
   let soundEnabled = false;
+  let userMutedSound = false;
   let audioContext;
+
+  // Musique d'ambiance stellaire en Do majeur (92 BPM, boucle de 16 mesures) synthétisée via Web Audio API.
+  function createBackgroundMusic() {
+    const stepDur = 60 / 92 / 2;
+    const scheduleAhead = .25;
+    const targetLevel = .55;
+    // Progression de 8 accords (16 temps par accord = 128 pas = 16 mesures).
+    const chords = [
+      { pad: [130.81, 196.00, 246.94, 293.66, 329.63], bass: 65.41, arp: [261.63, 329.63, 392.00, 493.88, 587.33, 659.25] }, // Cmaj9
+      { pad: [110.00, 164.81, 196.00, 246.94, 261.63], bass: 110.00, arp: [220.00, 261.63, 329.63, 392.00, 493.88, 523.25] }, // Am9
+      { pad: [87.31, 130.81, 164.81, 196.00, 220.00], bass: 87.31, arp: [174.61, 220.00, 261.63, 329.63, 392.00, 440.00] },   // Fmaj9
+      { pad: [98.00, 146.83, 164.81, 220.00, 246.94], bass: 98.00, arp: [196.00, 246.94, 293.66, 329.63, 440.00, 493.88] },   // G6/9
+      { pad: [82.41, 123.47, 146.83, 196.00, 246.94], bass: 82.41, arp: [196.00, 246.94, 293.66, 392.00, 493.88, 587.33] },   // Em7
+      { pad: [110.00, 164.81, 196.00, 246.94, 261.63], bass: 110.00, arp: [220.00, 261.63, 329.63, 392.00, 493.88, 659.25] }, // Am9
+      { pad: [146.83, 220.00, 261.63, 329.63, 349.23], bass: 73.42, arp: [220.00, 261.63, 293.66, 349.23, 440.00, 523.25] },  // Dm9
+      { pad: [98.00, 146.83, 174.61, 220.00, 246.94], bass: 98.00, arp: [196.00, 246.94, 293.66, 349.23, 440.00, 493.88] }    // G13
+    ];
+    // Motif mélodique aéré sur 16 croches (null = respiration) avec scintillement aigu sur les mesures 9–16.
+    const motifA = [0, null, 2, 4, null, 5, 4, null, 3, null, 4, 2, null, 1, 3, null];
+    const motifB = [2, null, 4, 5, null, 4, 3, 5, null, 4, 2, null, 3, 4, 5, null];
+
+    let busCtx = null;
+    let masterGain = null;
+    let padFilter = null;
+    let arpDry = null;
+    let arpDelay = null;
+    let bassFilter = null;
+    let running = false;
+    let ducked = false;
+    let step = 0;
+    let nextTime = 0;
+    let timerId = 0;
+
+    function initBus(ctx) {
+      if (busCtx === ctx && masterGain) return;
+      busCtx = ctx;
+      masterGain = ctx.createGain();
+      masterGain.gain.setValueAtTime(.0001, ctx.currentTime);
+      masterGain.connect(ctx.destination);
+
+      padFilter = ctx.createBiquadFilter();
+      padFilter.type = 'lowpass';
+      padFilter.frequency.value = 920;
+      padFilter.Q.value = .7;
+      padFilter.connect(masterGain);
+
+      arpDry = ctx.createGain();
+      arpDry.gain.value = .78;
+      arpDry.connect(masterGain);
+
+      arpDelay = ctx.createDelay(1.0);
+      arpDelay.delayTime.value = stepDur * 1.5;
+      const delayFilter = ctx.createBiquadFilter();
+      delayFilter.type = 'lowpass';
+      delayFilter.frequency.value = 1750;
+      const delayFeedback = ctx.createGain();
+      delayFeedback.gain.value = .28;
+      const delayWet = ctx.createGain();
+      delayWet.gain.value = .34;
+      arpDelay.connect(delayFilter);
+      delayFilter.connect(delayFeedback);
+      delayFeedback.connect(arpDelay);
+      delayFilter.connect(delayWet);
+      delayWet.connect(masterGain);
+
+      bassFilter = ctx.createBiquadFilter();
+      bassFilter.type = 'lowpass';
+      bassFilter.frequency.value = 260;
+      bassFilter.connect(masterGain);
+    }
+
+    function fadeMaster(value, duration) {
+      if (!busCtx || !masterGain) return;
+      const now = busCtx.currentTime;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.setValueAtTime(Math.max(.0001, masterGain.gain.value), now);
+      masterGain.gain.exponentialRampToValueAtTime(Math.max(.0001, value), now + duration);
+    }
+
+    function schedulePad(time, notes, dur) {
+      notes.forEach((freq, idx) => {
+        const osc = busCtx.createOscillator();
+        const gain = busCtx.createGain();
+        osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+        osc.frequency.value = freq;
+        osc.detune.value = (idx - 2) * 3.2;
+        gain.gain.setValueAtTime(.0001, time);
+        gain.gain.linearRampToValueAtTime(.022, time + .9);
+        gain.gain.setValueAtTime(.020, time + Math.max(1.0, dur - 1.1));
+        gain.gain.exponentialRampToValueAtTime(.0001, time + dur + .2);
+        osc.connect(gain);
+        gain.connect(padFilter);
+        osc.start(time);
+        osc.stop(time + dur + .25);
+        osc.onended = () => {
+          osc.disconnect();
+          gain.disconnect();
+        };
+      });
+    }
+
+    function scheduleBass(time, freq, dur) {
+      const osc = busCtx.createOscillator();
+      const gain = busCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(.0001, time);
+      gain.gain.linearRampToValueAtTime(.085, time + .04);
+      gain.gain.exponentialRampToValueAtTime(.0001, time + dur);
+      osc.connect(gain);
+      gain.connect(bassFilter);
+      osc.start(time);
+      osc.stop(time + dur + .04);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+    }
+
+    function scheduleBell(time, freq, velocity = 1) {
+      const fund = busCtx.createOscillator();
+      const harm = busCtx.createOscillator();
+      const harmGain = busCtx.createGain();
+      const env = busCtx.createGain();
+      fund.type = 'sine';
+      fund.frequency.value = freq;
+      harm.type = 'triangle';
+      harm.frequency.value = freq * 2;
+      harmGain.gain.value = .18;
+
+      env.gain.setValueAtTime(.0001, time);
+      env.gain.linearRampToValueAtTime(.048 * velocity, time + .012);
+      env.gain.exponentialRampToValueAtTime(.0001, time + .85);
+
+      fund.connect(env);
+      harm.connect(harmGain);
+      harmGain.connect(env);
+      env.connect(arpDry);
+      env.connect(arpDelay);
+
+      fund.start(time);
+      harm.start(time);
+      fund.stop(time + .9);
+      harm.stop(time + .9);
+      fund.onended = () => {
+        fund.disconnect();
+        harm.disconnect();
+        harmGain.disconnect();
+        env.disconnect();
+      };
+    }
+
+    function scheduleStep(s, time) {
+      const barStep = s % 16;
+      const chordIdx = Math.floor((s % 128) / 16);
+      const chord = chords[chordIdx];
+
+      if (barStep === 0) {
+        schedulePad(time, chord.pad, stepDur * 16);
+        scheduleBass(time, chord.bass, stepDur * 9);
+      } else if (barStep === 10) {
+        scheduleBass(time, chord.bass * 1.5, stepDur * 5);
+      }
+
+      const secondHalf = chordIdx >= 4;
+      const noteIndex = (secondHalf ? motifB : motifA)[barStep];
+      if (noteIndex != null) {
+        const baseFreq = chord.arp[noteIndex];
+        const freq = secondHalf && (barStep === 7 || barStep === 14) ? baseFreq * 2 : baseFreq;
+        const vel = barStep % 4 === 0 ? 1 : .78;
+        scheduleBell(time, freq, vel);
+      }
+    }
+
+    function tick() {
+      if (!running || !busCtx || busCtx.state !== 'running') return;
+      const horizon = busCtx.currentTime + scheduleAhead;
+      if (nextTime < busCtx.currentTime - .2) nextTime = busCtx.currentTime + .04;
+      while (nextTime < horizon) {
+        scheduleStep(step, nextTime);
+        nextTime += stepDur;
+        step = (step + 1) % 128;
+      }
+    }
+
+    return {
+      start(ctx) {
+        if (!ctx) return;
+        initBus(ctx);
+        if (!running) {
+          running = true;
+          nextTime = ctx.currentTime + .06;
+          clearInterval(timerId);
+          timerId = setInterval(tick, 90);
+          tick();
+        }
+        fadeMaster(ducked ? .0001 : targetLevel, .8);
+      },
+      stop() {
+        running = false;
+        clearInterval(timerId);
+        timerId = 0;
+        fadeMaster(.0001, .28);
+      },
+      setDucked(flag) {
+        ducked = Boolean(flag);
+        if (running) {
+          fadeMaster(ducked ? .0001 : targetLevel, ducked ? .25 : .65);
+        }
+      }
+    };
+  }
+
+  const bgMusic = createBackgroundMusic();
 
   // Tire un élément au hasard dans un tableau.
   function randomItem(items) {
@@ -1861,20 +2347,46 @@
     soundLabel.textContent = soundEnabled ? 'Son activé' : 'Son coupé';
   }
 
-  // Initialise ou réactive Web Audio API uniquement suite à un geste explicite de l'utilisateur.
-  soundButton.addEventListener('click', async () => {
-    soundEnabled = !soundEnabled;
+  // Active l'audio (contexte Web Audio, musique de fond et effets) après un geste utilisateur.
+  async function enableAudio(withCue = true) {
+    soundEnabled = true;
     syncSoundButton();
-    if (!soundEnabled) return;
-
     try {
       const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
       audioContext ??= new Audio();
       await audioContext.resume();
-      playCue([[622, 0, .13]]);
+      bgMusic.start(audioContext);
+      if (withCue) playCue([[622, 0, .13]]);
     } catch {
       soundEnabled = false;
       syncSoundButton();
+      bgMusic.stop();
+    }
+  }
+
+  function disableAudio() {
+    soundEnabled = false;
+    syncSoundButton();
+    bgMusic.stop();
+  }
+
+  // Initialise, active ou coupe la musique et les effets sonores au clic sur le bouton dédié.
+  soundButton.addEventListener('click', async () => {
+    if (soundEnabled) {
+      userMutedSound = true;
+      disableAudio();
+      return;
+    }
+    userMutedSound = false;
+    await enableAudio(true);
+  });
+
+  // Met la musique en pause quand l'onglet passe en arrière-plan.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      bgMusic.stop();
+    } else if (soundEnabled && audioContext?.state === 'running') {
+      bgMusic.start(audioContext);
     }
   });
 
@@ -1906,6 +2418,9 @@
       media.controls = true;
       media.preload = 'metadata';
       media.setAttribute('aria-label', wish.title);
+      media.addEventListener('play', () => bgMusic.setDucked(true));
+      media.addEventListener('pause', () => bgMusic.setDucked(false));
+      media.addEventListener('ended', () => bgMusic.setDucked(false));
       if (wish.kind === 'video') {
         media.playsInline = true;
         if (wish.poster) media.poster = wish.poster;
@@ -2037,6 +2552,7 @@
   // Arrêter les médias et réactiver les commandes à la fermeture.
   dialog.addEventListener('close', () => {
     for (const media of content.querySelectorAll('audio, video')) media.pause();
+    bgMusic.setDucked(false);
     content.replaceChildren();
     machine.reset();
     drawing = false;
