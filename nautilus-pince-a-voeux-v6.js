@@ -1144,10 +1144,371 @@
     };
   }
 
+  // Feu d'artifice chrysanthème rose-magenta-blanc inspiré du ciel étoilé lors de la capture d'une capsule.
+  function createFireworks(canvas, { onDetonate } = {}) {
+    const ctx = canvas?.getContext('2d');
+    const rockets = [];
+    const clouds = [];
+    const rays = [];
+    const sparks = [];
+    let cw = 1;
+    let ch = 1;
+    let rafId = 0;
+    let lastNow = 0;
+
+    function syncSize() {
+      if (!canvas || !ctx) return;
+      const w = canvas.clientWidth || root.clientWidth || 800;
+      const h = canvas.clientHeight || root.clientHeight || 600;
+      const dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+      const targetW = Math.max(1, Math.round(w * dpr));
+      const targetH = Math.max(1, Math.round(h * dpr));
+      if (canvas.width !== targetW || canvas.height !== targetH || cw !== w || ch !== h) {
+        cw = w;
+        ch = h;
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+      ctx.setTransform(canvas.width / cw, 0, 0, canvas.height / ch, 0, 0);
+    }
+
+    if (canvas && ctx) {
+      syncSize();
+      new ResizeObserver(syncSize).observe(root);
+    }
+
+    function detonate(x, y, scale, depthAlpha) {
+      onDetonate?.(scale);
+      const baseR = Math.min(cw, ch) * .165 * scale;
+
+      // Halo central blanc-lavande fugace, lueur rose orchidée et brume magenta-violette.
+      clouds.push(
+        {
+          x, y,
+          r0: 10 * scale,
+          r1: baseR * .72,
+          age: 0,
+          life: .42,
+          alpha: .95 * depthAlpha,
+          stops: ['#ffffff', '#ffd6f4', '#e85ec800']
+        },
+        {
+          x, y,
+          r0: baseR * .18,
+          r1: baseR * 1.48,
+          age: 0,
+          life: 1.65,
+          alpha: .58 * depthAlpha,
+          stops: ['#ffdcf6', '#e66ad6', '#9e34b800']
+        },
+        {
+          x: x + (Math.random() - .5) * baseR * .42,
+          y: y + baseR * .12,
+          r0: baseR * .3,
+          r1: baseR * 1.95,
+          age: 0,
+          life: 2.15,
+          alpha: .38 * depthAlpha,
+          stops: ['#ea7be2', '#b83ec8', '#68189600']
+        }
+      );
+
+      // Couronnes de rayons chrysanthèmes effilés avec pointes incandescentes.
+      const outerCount = scale > .85 ? 28 : (scale > .55 ? 22 : 16);
+      const pushRing = (count, isOuter, angleOffset, reachMin, reachMax, lifeMin, lifeMax) => {
+        for (let i = 0; i < count; i++) {
+          const angle = (i / count) * Math.PI * 2 + angleOffset + (Math.random() - .5) * .11;
+          const reach = baseR * (reachMin + Math.random() * (reachMax - reachMin));
+          const speed = reach * 3.65;
+          rays.push({
+            outer: isOuter,
+            scale,
+            depthAlpha,
+            hx: x,
+            hy: y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            pts: [{ x, y }],
+            age: 0,
+            life: lifeMin + Math.random() * (lifeMax - lifeMin)
+          });
+        }
+      };
+
+      pushRing(outerCount, true, Math.random() * Math.PI * 2, .86, 1.08, 1.45, 1.85);
+      if (scale >= .55) {
+        const innerCount = Math.round(outerCount * .65);
+        pushRing(innerCount, false, Math.PI / outerCount, .48, .68, 1.15, 1.50);
+      }
+
+      // Poussière d'étoiles scintillante.
+      const sparkCount = Math.round(52 * scale);
+      const sparkColors = ['#ffffff', '#ffe0f6', '#ff9ce2'];
+      for (let i = 0; i < sparkCount; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = baseR * (.65 + Math.random() * 2.45);
+        sparks.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          size: .8 + Math.random() * 1.1,
+          phase: Math.random() * Math.PI * 2,
+          freq: 10 + Math.random() * 12,
+          color: sparkColors[i % sparkColors.length],
+          depthAlpha,
+          age: 0,
+          life: 1.2 + Math.random()
+        });
+      }
+    }
+
+    function spawnRocket({ xRatio, yRatio, scale, depthAlpha = 1, delay = 0, duration = .38 }) {
+      const tx = Math.max(40, Math.min(cw - 40, xRatio * cw));
+      const ty = Math.max(36, Math.min(ch - 60, yRatio * ch));
+      rockets.push({
+        x0: tx + (Math.random() - .5) * 28,
+        y0: ch + 14,
+        tx,
+        ty,
+        scale,
+        depthAlpha,
+        delay,
+        duration,
+        age: 0,
+        detonated: false,
+        afterglow: .52
+      });
+    }
+
+    function ensureLoop() {
+      if (rafId || !ctx) return;
+      lastNow = 0;
+      rafId = requestAnimationFrame(tick);
+    }
+
+    function tick(now) {
+      if (!lastNow) lastNow = now;
+      const dt = Math.min(.05, Math.max(.001, (now - lastNow) / 1000));
+      lastNow = now;
+
+      ctx.clearRect(0, 0, cw, ch);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+
+      // 1. Brume lumineuse magenta-orchidée.
+      for (let i = clouds.length - 1; i >= 0; i--) {
+        const c = clouds[i];
+        c.age += dt;
+        const p = c.age / c.life;
+        if (p >= 1) {
+          clouds.splice(i, 1);
+          continue;
+        }
+        const radius = mix(c.r0, c.r1, 1 - Math.pow(1 - p, 2.2));
+        const fade = p < .14 ? p / .14 : Math.pow(1 - (p - .14) / .86, 1.35);
+        ctx.globalAlpha = c.alpha * fade;
+        ellipse(ctx, c.x, c.y, radius, radius, radial(ctx, c.x, c.y, radius, c.stops));
+      }
+
+      // 2. Traînées ascendantes des fusées et lueur verticale persistante.
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const r = rockets[i];
+        r.age += dt;
+        if (r.age < r.delay) continue;
+        const activeAge = r.age - r.delay;
+
+        if (!r.detonated) {
+          const t = Math.min(1, activeAge / r.duration);
+          const eased = 1 - Math.pow(1 - t, 2.35);
+          const rx = mix(r.x0, r.tx, eased);
+          const ry = mix(r.y0, r.ty, eased);
+          const tailT = Math.max(0, t - .28);
+          const tailEased = 1 - Math.pow(1 - tailT, 2.35);
+          const bx = mix(r.x0, r.tx, tailEased);
+          const by = mix(r.y0, r.ty, tailEased);
+
+          ctx.globalAlpha = r.depthAlpha;
+          line(ctx, bx, by, rx, ry, linear(ctx, bx, by, rx, ry, ['#ff74d000', '#ff74d088', '#fff6fc']), 5.5 * Math.max(.65, r.scale));
+          line(ctx, bx, by, rx, ry, linear(ctx, bx, by, rx, ry, ['#fff6fc00', '#fff6fc']), 2 * Math.max(.65, r.scale));
+          ellipse(ctx, rx, ry, 7 * r.scale, 7 * r.scale, radial(ctx, rx, ry, 7 * r.scale, ['#ffffff', '#ff7ad6aa', '#ff7ad600']));
+
+          if (t >= 1) {
+            r.detonated = true;
+            r.detonatedAt = activeAge;
+            detonate(r.tx, r.ty, r.scale, r.depthAlpha);
+          }
+        } else {
+          const sinceBurst = activeAge - r.detonatedAt;
+          const p = sinceBurst / r.afterglow;
+          if (p >= 1) {
+            rockets.splice(i, 1);
+            continue;
+          }
+          const alpha = (1 - p) * (1 - p) * .72 * r.depthAlpha;
+          const bx = mix(r.x0, r.tx, .45);
+          const by = mix(r.y0, r.ty, .45);
+          ctx.globalAlpha = alpha;
+          line(ctx, bx, by, r.tx, r.ty, linear(ctx, bx, by, r.tx, r.ty, ['#ff74d000', '#ff9ae0a8', '#fff6fcee']), 3.6 * Math.max(.6, r.scale));
+          line(ctx, bx, by, r.tx, r.ty, linear(ctx, bx, by, r.tx, r.ty, ['#fff6fc00', '#fff6fccc']), 1.3 * Math.max(.6, r.scale));
+        }
+      }
+
+      // 3. Rayons chrysanthèmes effilés et pointes incandescentes.
+      const rayDrag = Math.exp(-3.6 * dt);
+      for (let i = rays.length - 1; i >= 0; i--) {
+        const ray = rays[i];
+        ray.age += dt;
+        const p = ray.age / ray.life;
+        if (p >= 1) {
+          rays.splice(i, 1);
+          continue;
+        }
+        ray.vx *= rayDrag;
+        ray.vy = ray.vy * rayDrag + 26 * ray.scale * dt;
+        ray.hx += ray.vx * dt;
+        ray.hy += ray.vy * dt;
+        const lastPt = ray.pts[ray.pts.length - 1];
+        if (Math.hypot(ray.hx - lastPt.x, ray.hy - lastPt.y) >= 4 || ray.pts.length < 3) {
+          ray.pts.push({ x: ray.hx, y: ray.hy });
+        }
+
+        const alpha = (p < .1 ? p / .1 : Math.pow(1 - (p - .1) / .9, 1.45)) * ray.depthAlpha;
+        if (alpha <= .01 || ray.pts.length < 2) continue;
+
+        const tailRatio = Math.min(.58, .12 + p * .46);
+        const startIdx = Math.min(ray.pts.length - 2, Math.floor((ray.pts.length - 1) * tailRatio));
+        const midIdx = Math.min(ray.pts.length - 1, Math.floor((startIdx + ray.pts.length - 1) / 2));
+        const startPt = ray.pts[startIdx];
+        const midPt = ray.pts[midIdx];
+
+        ctx.globalAlpha = 1;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(startPt.x, startPt.y);
+        ctx.quadraticCurveTo(midPt.x, midPt.y, ray.hx, ray.hy);
+        ctx.lineWidth = (ray.outer ? 5.0 : 3.2) * ray.scale;
+        ctx.strokeStyle = linear(ctx, startPt.x, startPt.y, ray.hx, ray.hy, [
+          'rgba(255, 118, 214, 0)',
+          `rgba(255, 118, 214, ${(0.44 * alpha).toFixed(3)})`,
+          `rgba(255, 206, 242, ${(0.75 * alpha).toFixed(3)})`
+        ]);
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(startPt.x, startPt.y);
+        ctx.quadraticCurveTo(midPt.x, midPt.y, ray.hx, ray.hy);
+        ctx.lineWidth = (ray.outer ? 1.85 : 1.15) * ray.scale;
+        ctx.strokeStyle = linear(ctx, startPt.x, startPt.y, ray.hx, ray.hy, [
+          `rgba(255, 180, 234, ${(0.05 * alpha).toFixed(3)})`,
+          `rgba(255, 232, 248, ${(0.72 * alpha).toFixed(3)})`,
+          `rgba(255, 255, 255, ${(0.98 * alpha).toFixed(3)})`
+        ]);
+        ctx.stroke();
+
+        const tipR = (ray.outer ? 8.5 : 5.2) * ray.scale;
+        ctx.globalAlpha = alpha;
+        ellipse(ctx, ray.hx, ray.hy, tipR, tipR, radial(ctx, ray.hx, ray.hy, tipR, ['#ffffff', '#ff70d0c8', '#ff70d000']));
+        ellipse(ctx, ray.hx, ray.hy, (ray.outer ? 2.1 : 1.3) * ray.scale, (ray.outer ? 2.1 : 1.3) * ray.scale, '#ffffff');
+        if (ray.outer && ray.scale >= .85) {
+          star(ctx, ray.hx, ray.hy, 4.4 * ray.scale, '#fff8fd');
+        }
+      }
+
+      // 4. Poussière d'étoiles scintillante.
+      const sparkDrag = Math.exp(-2.8 * dt);
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.age += dt;
+        const p = s.age / s.life;
+        if (p >= 1) {
+          sparks.splice(i, 1);
+          continue;
+        }
+        s.vx *= sparkDrag;
+        s.vy = s.vy * sparkDrag + 18 * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        const twinkle = .45 + .55 * Math.sin(s.phase + s.age * s.freq);
+        ctx.globalAlpha = (1 - p) * twinkle * s.depthAlpha;
+        ellipse(ctx, s.x, s.y, s.size, s.size, s.color);
+      }
+
+      ctx.restore();
+
+      if (rockets.length || clouds.length || rays.length || sparks.length) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+        ctx.clearRect(0, 0, cw, ch);
+      }
+    }
+
+    function launchSpecs(specs) {
+      if (reducedMotion.matches || !ctx) return;
+      syncSize();
+      for (const spec of specs) {
+        spawnRocket({
+          ...spec,
+          xRatio: spec.xRatio + (Math.random() - .5) * .05,
+          yRatio: spec.yRatio + (Math.random() - .5) * .05,
+          scale: Math.max(.38, spec.scale + (Math.random() - .5) * .12)
+        });
+      }
+      ensureLoop();
+    }
+
+    return {
+      // Salve d'ouverture dès que la pince saisit la capsule.
+      launchCatch() {
+        const mobile = cw <= 760;
+        launchSpecs(mobile
+          ? [
+              { xRatio: .22, yRatio: .28, scale: .78, delay: 0, duration: .34 },
+              { xRatio: .78, yRatio: .24, scale: .72, delay: .1, duration: .36 },
+              { xRatio: .18, yRatio: .68, scale: .56, depthAlpha: .7, delay: .18, duration: .32 }
+            ]
+          : [
+              { xRatio: .17, yRatio: .44, scale: .92, delay: 0, duration: .38 },
+              { xRatio: .83, yRatio: .41, scale: .88, delay: .08, duration: .38 },
+              { xRatio: .10, yRatio: .62, scale: .62, delay: .14, duration: .34 },
+              { xRatio: .89, yRatio: .59, scale: .58, delay: .18, duration: .34 },
+              { xRatio: .22, yRatio: .64, scale: .46, depthAlpha: .55, delay: .22, duration: .32 }
+            ]
+        );
+      },
+      // Bouquet final à l'ouverture lumineuse de la capsule.
+      launchFinale() {
+        const mobile = cw <= 760;
+        launchSpecs(mobile
+          ? [
+              { xRatio: .50, yRatio: .23, scale: 1.10, delay: 0, duration: .38 },
+              { xRatio: .24, yRatio: .36, scale: .68, delay: .09, duration: .34 },
+              { xRatio: .77, yRatio: .38, scale: .64, delay: .14, duration: .34 },
+              { xRatio: .36, yRatio: .44, scale: .46, depthAlpha: .52, delay: .20, duration: .32 }
+            ]
+          : [
+              { xRatio: .23, yRatio: .28, scale: 1.18, delay: 0, duration: .40 },
+              { xRatio: .77, yRatio: .26, scale: 1.22, delay: .06, duration: .40 },
+              { xRatio: .50, yRatio: .15, scale: .72, delay: .12, duration: .34 },
+              { xRatio: .13, yRatio: .49, scale: .62, delay: .16, duration: .34 },
+              { xRatio: .87, yRatio: .48, scale: .64, delay: .20, duration: .34 },
+              { xRatio: .72, yRatio: .60, scale: .46, depthAlpha: .52, delay: .24, duration: .32 }
+            ]
+        );
+      }
+    };
+  }
+
   // Références aux éléments d'interface et état du jeu.
   const capsuleTones = targets.map((capsule) => capsule.color[1]);
 
   const machine = createMachine(root.querySelector('#npv-machine'));
+  const fireworks = createFireworks(root.querySelector('#npv-fireworks'), {
+    onDetonate(scale) {
+      playFireworkPop(scale);
+    }
+  });
   const catchButton = root.querySelector('#npv-catch');
   const left = root.querySelector('#npv-left'), right = root.querySelector('#npv-right');
   const consoleEl = root.querySelector('#npv-console');
@@ -1281,6 +1642,42 @@
     });
   }
 
+  // Souffle doux d'éclatement pyrotechnique lorsque le son est activé.
+  let fireworkNoiseBuffer = null;
+  function playFireworkPop(scale = 1) {
+    if (!soundEnabled || audioContext?.state !== 'running') return;
+    const sampleRate = audioContext.sampleRate;
+    if (!fireworkNoiseBuffer || fireworkNoiseBuffer.sampleRate !== sampleRate) {
+      const length = Math.round(sampleRate * .28);
+      fireworkNoiseBuffer = audioContext.createBuffer(1, length, sampleRate);
+      const data = fireworkNoiseBuffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 1.8);
+      }
+    }
+    const now = audioContext.currentTime;
+    const source = audioContext.createBufferSource();
+    source.buffer = fireworkNoiseBuffer;
+    const filter = audioContext.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(1100, now);
+    filter.frequency.exponentialRampToValueAtTime(240, now + .26);
+    const gain = audioContext.createGain();
+    gain.gain.setValueAtTime(.001, now);
+    gain.gain.linearRampToValueAtTime(.055 * Math.min(1.2, scale), now + .015);
+    gain.gain.exponentialRampToValueAtTime(.001, now + .26);
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioContext.destination);
+    source.start(now);
+    source.stop(now + .27);
+    source.onended = () => {
+      source.disconnect();
+      filter.disconnect();
+      gain.disconnect();
+    };
+  }
+
   // Met à jour l'état accessible et le libellé du bouton audio.
   function syncSoundButton() {
     soundButton.setAttribute('aria-pressed', String(soundEnabled));
@@ -1406,12 +1803,18 @@
       onCatch() {
         status.textContent = 'Capsule attrapée !';
         playCue([[523, 0, .12], [659, .07, .17]]);
+        fireworks.launchCatch();
       },
       onOpen() {
         status.textContent = 'La capsule s’ouvre…';
         playCue([[659, 0, .22], [784, .08, .24], [1047, .17, .45]]);
+        fireworks.launchFinale();
       }
     });
+
+    if (!reducedMotion.matches) {
+      await new Promise((resolve) => setTimeout(resolve, 550));
+    }
 
     revealed++; updateProgress();
     replay.textContent = deck.length ? 'Choisir une autre capsule' : 'Terminer la découverte';
