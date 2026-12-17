@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Nautilus pince &#224; voeux V6</title>
   <link rel="stylesheet" href="nautilus-pince-a-voeux-v6.css">
+  <link rel="preload" as="image" href="lutin-jumpscare.jpg">
 </head>
 <body>
 <!-- Composant autonome de la pince à vœux Nautilus 2027 -->
@@ -72,6 +73,15 @@
   <div class="npv-credit"><span>Une expérience digitale réalisée par <strong>Balise</strong>, l’expertise digitale de Nautilus.</span><a href="https://balise.re/?utm_source=nautilus&amp;utm_medium=referral&amp;utm_campaign=voeux_2027" target="_blank" rel="noopener noreferrer">Découvrir Balise ↗</a></div>
   <!-- Feu d'artifice célébrant la capture d'une capsule -->
   <canvas class="npv-fireworks" id="npv-fireworks" aria-hidden="true"></canvas>
+  <!-- Jump scare du lutin de Noël déclenché au clic sur Start Game -->
+  <div class="npv-jumpscare" id="npv-jumpscare" aria-hidden="true" hidden>
+    <div class="npv-jumpscare-stage">
+      <img class="npv-jumpscare-img" id="npv-jumpscare-img" src="lutin-jumpscare.jpg" alt="" decoding="sync" fetchpriority="high">
+      <div class="npv-jumpscare-vignette"></div>
+      <div class="npv-jumpscare-flash"></div>
+      <p class="npv-jumpscare-text">HO HO HO !</p>
+    </div>
+  </div>
   <!-- Fenêtre modale native alimentée dynamiquement par le script lors de l'ouverture d'une capsule -->
   <dialog class="wish-dialog" id="npv-wish" aria-labelledby="npv-wish-title">
     <article class="wish-card">

@@ -2126,8 +2126,32 @@
   const stageEl = root.querySelector('.stage');
   const controlsEl = root.querySelector('.controls');
   const startButton = root.querySelector('#npv-start');
+  const jumpscareEl = root.querySelector('#npv-jumpscare');
+  const jumpscareImg = root.querySelector('#npv-jumpscare-img');
   let gameStarted = root.dataset.screen === 'game';
   let starting = false;
+  let jumpscareActive = false;
+
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  // Précharge et décode l'image du lutin dès le chargement pour un déclenchement instantané.
+  const jumpscareReadyPromise = (() => {
+    const src = jumpscareImg?.getAttribute('src');
+    if (!src) return Promise.resolve();
+    const preload = new Image();
+    preload.src = src;
+    if (typeof preload.decode === 'function') {
+      return preload.decode().catch(() => {});
+    }
+    return new Promise((resolve) => {
+      if (preload.complete) {
+        resolve();
+        return;
+      }
+      preload.addEventListener('load', resolve, { once: true });
+      preload.addEventListener('error', resolve, { once: true });
+    });
+  })();
 
   // Affiche la machine agrandie et centrée après l'écran d'introduction.
   function revealGame() {
@@ -2143,21 +2167,62 @@
     catchButton.focus({ preventScroll: true });
   }
 
-  // Lance la transition de l'écran d'introduction vers l'écran de jeu.
+  // Déclenche le jump scare du lutin de Noël avant de révéler le jeu.
+  async function playElfJumpscare() {
+    if (!jumpscareEl) {
+      revealGame();
+      if (soundEnabled && audioContext?.state === 'running') {
+        bgMusic.start(audioContext);
+      }
+      playCue([[523, 0, .09], [659, .06, .11], [784, .12, .18]]);
+      return;
+    }
+
+    jumpscareActive = true;
+    jumpscareEl.classList.remove('is-active', 'is-fading');
+    jumpscareEl.classList.toggle('is-reduced', reducedMotion.matches);
+    jumpscareEl.hidden = false;
+    void jumpscareEl.offsetWidth;
+    jumpscareEl.classList.add('is-active');
+
+    playElfJumpscareSound();
+
+    await wait(reducedMotion.matches ? 1150 : 1550);
+
+    // Prépare la machine sous l'overlay encore opaque pour une transition sans à-coup.
+    revealGame();
+    if (soundEnabled && audioContext?.state === 'running') {
+      bgMusic.start(audioContext);
+    }
+    playCue([[523, 0, .09], [659, .06, .11], [784, .12, .18]]);
+
+    jumpscareEl.classList.add('is-fading');
+    await wait(reducedMotion.matches ? 40 : 320);
+
+    jumpscareEl.hidden = true;
+    jumpscareEl.classList.remove('is-active', 'is-fading', 'is-reduced');
+    jumpscareActive = false;
+    catchButton.focus({ preventScroll: true });
+  }
+
+  // Lance la transition de l'écran d'introduction vers le jump scare puis l'écran de jeu.
   async function startGame() {
     if (gameStarted || starting) return;
     starting = true;
     if (startButton) startButton.disabled = true;
     if (!soundEnabled && !userMutedSound) {
-      await enableAudio(false);
+      await enableAudio(false, false);
+    } else if (soundEnabled) {
+      bgMusic.stop();
     }
-    playCue([[523, 0, .09], [659, .06, .11], [784, .12, .18]]);
     if (reducedMotion.matches) {
-      revealGame();
-      return;
+      await Promise.race([jumpscareReadyPromise, wait(250)]);
+    } else {
+      root.classList.add('is-leaving-intro');
+      await Promise.all([wait(250), Promise.race([jumpscareReadyPromise, wait(400)])]);
     }
-    root.classList.add('is-leaving-intro');
-    setTimeout(revealGame, 230);
+    if (introEl) introEl.hidden = true;
+    await playElfJumpscare();
   }
 
   if (startButton && !gameStarted) {
@@ -2921,6 +2986,209 @@
     ]);
   }
 
+  // Effet sonore multi-couches du jump scare (impact sub-basse, cri dissonant, grelots et ricanement de lutin).
+  function playElfJumpscareSound() {
+    if (!soundEnabled || audioContext?.state !== 'running') return;
+    const ctx = audioContext;
+    const now = ctx.currentTime;
+
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -6;
+    compressor.knee.value = 6;
+    compressor.ratio.value = 12;
+    compressor.attack.value = .002;
+    compressor.release.value = .15;
+
+    const master = ctx.createGain();
+    master.gain.setValueAtTime(.82, now);
+    master.gain.setValueAtTime(.82, now + 1.38);
+    master.gain.exponentialRampToValueAtTime(.0001, now + 1.62);
+
+    compressor.connect(master);
+    master.connect(ctx.destination);
+
+    setTimeout(() => {
+      compressor.disconnect();
+      master.disconnect();
+    }, 1750);
+
+    // 1. Sub-bass horror slam (0.00s -> 0.58s).
+    for (const [type, peak] of [['sine', .88], ['triangle', .42]]) {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(165, now);
+      osc.frequency.exponentialRampToValueAtTime(34, now + .55);
+      gain.gain.setValueAtTime(.001, now);
+      gain.gain.linearRampToValueAtTime(peak, now + .012);
+      gain.gain.exponentialRampToValueAtTime(.0001, now + .58);
+      osc.connect(gain);
+      gain.connect(compressor);
+      osc.start(now);
+      osc.stop(now + .60);
+      osc.onended = () => {
+        osc.disconnect();
+        gain.disconnect();
+      };
+    }
+
+    // 2. Dissonant horror shriek chord (0.00s -> 0.95s).
+    const shaper = ctx.createWaveShaper();
+    const curve = new Float32Array(256);
+    for (let i = 0; i < 256; i++) {
+      const x = (i * 2) / 255 - 1;
+      curve[i] = Math.tanh(x * 3.5);
+    }
+    shaper.curve = curve;
+
+    const shriekFilter = ctx.createBiquadFilter();
+    shriekFilter.type = 'bandpass';
+    shriekFilter.frequency.setValueAtTime(1400, now);
+    shriekFilter.frequency.exponentialRampToValueAtTime(2400, now + .22);
+    shriekFilter.frequency.exponentialRampToValueAtTime(950, now + .95);
+    shriekFilter.Q.value = 1.6;
+
+    const shriekGain = ctx.createGain();
+    shriekGain.gain.setValueAtTime(.001, now);
+    shriekGain.gain.linearRampToValueAtTime(.44, now + .015);
+    shriekGain.gain.setValueAtTime(.32, now + .24);
+    shriekGain.gain.exponentialRampToValueAtTime(.0001, now + .95);
+
+    shriekFilter.connect(shaper);
+    shaper.connect(shriekGain);
+    shriekGain.connect(compressor);
+
+    const shriekFreqs = [622, 659, 880, 932, 1244, 1318];
+    let shriekCleaned = false;
+    shriekFreqs.forEach((freq) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(freq, now);
+      osc.frequency.linearRampToValueAtTime(freq * 1.12, now + .18);
+      osc.frequency.exponentialRampToValueAtTime(freq * .84, now + .94);
+      osc.connect(shriekFilter);
+      osc.start(now);
+      osc.stop(now + .96);
+      osc.onended = () => {
+        osc.disconnect();
+        if (!shriekCleaned) {
+          shriekCleaned = true;
+          shriekFilter.disconnect();
+          shaper.disconnect();
+          shriekGain.disconnect();
+        }
+      };
+    });
+
+    // 3. Explosive breathy noise burst (0.00s -> 0.34s).
+    const burst = ctx.createBufferSource();
+    burst.buffer = getNoiseBuffer(ctx);
+    const burstFilter = ctx.createBiquadFilter();
+    burstFilter.type = 'bandpass';
+    burstFilter.frequency.setValueAtTime(2800, now);
+    burstFilter.frequency.exponentialRampToValueAtTime(650, now + .34);
+    burstFilter.Q.value = 1.1;
+    const burstGain = ctx.createGain();
+    burstGain.gain.setValueAtTime(.001, now);
+    burstGain.gain.linearRampToValueAtTime(.52, now + .008);
+    burstGain.gain.exponentialRampToValueAtTime(.0001, now + .34);
+    burst.connect(burstFilter);
+    burstFilter.connect(burstGain);
+    burstGain.connect(compressor);
+    burst.start(now);
+    burst.stop(now + .345);
+    burst.onended = () => {
+      burst.disconnect();
+      burstFilter.disconnect();
+      burstGain.disconnect();
+    };
+
+    // 4. Frantic evil sleigh bells (0.03s -> 0.88s).
+    const bellHits = [.03, .14, .26, .40, .56, .72];
+    const bellFreqs = [2637, 3520, 4186, 5274];
+    bellHits.forEach((offset, idx) => {
+      const t = now + offset;
+      const dur = idx === bellHits.length - 1 ? .16 : .11;
+      bellFreqs.forEach((freq, fIdx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.value = freq * (1 + (fIdx % 2 ? .018 : -.014));
+        gain.gain.setValueAtTime(.001, t);
+        gain.gain.linearRampToValueAtTime(.085, t + .004);
+        gain.gain.exponentialRampToValueAtTime(.0001, t + dur);
+        osc.connect(gain);
+        gain.connect(compressor);
+        osc.start(t);
+        osc.stop(t + dur + .01);
+        osc.onended = () => {
+          osc.disconnect();
+          gain.disconnect();
+        };
+      });
+    });
+
+    // 5. Maniacal evil elf cackle (0.38s -> 1.45s).
+    const cackleSyllables = [
+      [.38, .17, 590, 430],
+      [.58, .17, 565, 410],
+      [.79, .18, 535, 385],
+      [1.01, .19, 505, 355],
+      [1.23, .22, 475, 300]
+    ];
+    cackleSyllables.forEach(([offset, dur, fStart, fEnd]) => {
+      const t = now + offset;
+      const osc = ctx.createOscillator();
+      const vib = ctx.createOscillator();
+      const vibGain = ctx.createGain();
+      const f1 = ctx.createBiquadFilter();
+      const f2 = ctx.createBiquadFilter();
+      const env = ctx.createGain();
+
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(fStart, t);
+      osc.frequency.exponentialRampToValueAtTime(fEnd, t + dur);
+
+      vib.type = 'sine';
+      vib.frequency.value = 26;
+      vibGain.gain.value = 24;
+      vib.connect(vibGain);
+      vibGain.connect(osc.frequency);
+
+      f1.type = 'bandpass';
+      f1.frequency.value = 920;
+      f1.Q.value = 3.2;
+
+      f2.type = 'bandpass';
+      f2.frequency.value = 2350;
+      f2.Q.value = 3.8;
+
+      env.gain.setValueAtTime(.001, t);
+      env.gain.linearRampToValueAtTime(.36, t + .018);
+      env.gain.setValueAtTime(.28, t + dur * .6);
+      env.gain.exponentialRampToValueAtTime(.0001, t + dur);
+
+      osc.connect(f1);
+      osc.connect(f2);
+      f1.connect(env);
+      f2.connect(env);
+      env.connect(compressor);
+
+      osc.start(t);
+      vib.start(t);
+      osc.stop(t + dur + .015);
+      vib.stop(t + dur + .015);
+      osc.onended = () => {
+        osc.disconnect();
+        vib.disconnect();
+        vibGain.disconnect();
+        f1.disconnect();
+        f2.disconnect();
+        env.disconnect();
+      };
+    });
+  }
+
   // Met à jour l'état accessible et le libellé du bouton audio.
   function syncSoundButton() {
     soundButton.setAttribute('aria-pressed', String(soundEnabled));
@@ -2928,14 +3196,14 @@
   }
 
   // Active l'audio (contexte Web Audio, musique de fond et effets) après un geste utilisateur.
-  async function enableAudio(withCue = true) {
+  async function enableAudio(withCue = true, startMusic = true) {
     soundEnabled = true;
     syncSoundButton();
     try {
       const Audio = globalThis.AudioContext ?? globalThis.webkitAudioContext;
       audioContext ??= new Audio();
       await audioContext.resume();
-      bgMusic.start(audioContext);
+      if (startMusic) bgMusic.start(audioContext);
       if (withCue) playCue([[622, 0, .13]]);
     } catch {
       soundEnabled = false;
@@ -2965,7 +3233,7 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       bgMusic.stop();
-    } else if (soundEnabled && audioContext?.state === 'running') {
+    } else if (soundEnabled && !jumpscareActive && audioContext?.state === 'running') {
       bgMusic.start(audioContext);
     }
   });

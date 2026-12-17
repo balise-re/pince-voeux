@@ -253,3 +253,45 @@ body{background:#09132e;}
   #nautilus-pince .npv-keyhelp,#nautilus-pince .controls .npv-command-help{display:none;}
 }
 
+/* Jump scare du lutin de Noël avant l'entrée dans la machine à grappin */
+#nautilus-pince .npv-jumpscare{position:fixed;inset:0;width:100%;height:100dvh;z-index:9999;background:#000;overflow:hidden;display:grid;place-items:center;user-select:none;opacity:1;transition:opacity .3s ease-out;}
+#nautilus-pince .npv-jumpscare.is-fading{opacity:0;pointer-events:none;}
+#nautilus-pince .npv-jumpscare-stage{position:relative;width:100%;height:100%;overflow:hidden;background:#000;}
+#nautilus-pince .npv-jumpscare.is-active:not(.is-reduced) .npv-jumpscare-stage{animation:npv-js-shake .085s steps(2,end) 15;}
+#nautilus-pince .npv-jumpscare-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 42%;transform-origin:50% 45%;filter:contrast(1.16) saturate(1.18);will-change:transform,filter;}
+#nautilus-pince .npv-jumpscare.is-active:not(.is-reduced) .npv-jumpscare-img{animation:npv-js-lunge 1.55s cubic-bezier(.12,.95,.22,1) forwards;}
+#nautilus-pince .npv-jumpscare-vignette{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 46%,transparent 28%,rgba(110,0,12,.38) 68%,rgba(0,0,0,.92) 100%);opacity:.88;}
+#nautilus-pince .npv-jumpscare.is-active:not(.is-reduced) .npv-jumpscare-vignette{animation:npv-js-vignette 1.55s ease-out forwards;}
+#nautilus-pince .npv-jumpscare-flash{position:absolute;inset:0;pointer-events:none;background:radial-gradient(circle at 50% 45%,#fff8f5 0%,#ff4747 45%,transparent 85%);opacity:0;}
+#nautilus-pince .npv-jumpscare.is-active:not(.is-reduced) .npv-jumpscare-flash{animation:npv-js-flash .22s ease-out forwards;}
+#nautilus-pince .npv-jumpscare-text{position:absolute;left:50%;bottom:clamp(28px,7dvh,72px);transform:translateX(-50%);margin:0;padding:0 16px;font-family:"8 Heavy","Arial Black",system-ui,sans-serif;font-weight:900;font-size:clamp(34px,7vw,74px);line-height:1;letter-spacing:.05em;text-transform:uppercase;white-space:nowrap;color:#fff4f4;text-shadow:0 0 14px #ff1a1a,0 0 34px #b80000,0 5px 14px rgba(0,0,0,.95);pointer-events:none;opacity:1;}
+#nautilus-pince .npv-jumpscare.is-active:not(.is-reduced) .npv-jumpscare-text{opacity:0;animation:npv-js-caption .24s .46s cubic-bezier(.16,1,.3,1) forwards;}
+
+@keyframes npv-js-lunge{
+  0%{transform:scale(.28) rotate(-3deg);filter:contrast(1.55) brightness(1.35) saturate(1.3);}
+  5%{transform:scale(1.22) rotate(2deg);filter:contrast(1.28) brightness(1.18) saturate(1.22);}
+  18%{transform:scale(1.14) rotate(-1.5deg);filter:contrast(1.18) brightness(1.04) saturate(1.18);}
+  100%{transform:scale(1.30) rotate(0deg);filter:contrast(1.22) brightness(1) saturate(1.2);}
+}
+@keyframes npv-js-shake{
+  0%{transform:translate(-14px,10px) rotate(-1.4deg);}
+  25%{transform:translate(16px,-12px) rotate(1.5deg);}
+  50%{transform:translate(-12px,-9px) rotate(-1deg);}
+  75%{transform:translate(11px,13px) rotate(1.2deg);}
+  100%{transform:translate(0,0) rotate(0deg);}
+}
+@keyframes npv-js-vignette{
+  0%{opacity:.98;}
+  35%{opacity:.72;}
+  100%{opacity:.9;}
+}
+@keyframes npv-js-flash{
+  0%{opacity:.82;}
+  100%{opacity:0;}
+}
+@keyframes npv-js-caption{
+  0%{opacity:0;transform:translateX(-50%) scale(1.65);}
+  100%{opacity:1;transform:translateX(-50%) scale(1);}
+}
+
+
