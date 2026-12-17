@@ -212,8 +212,39 @@
       depth: 'front'
     }));
 
+    const marqW = Math.round(clamp(win.width * .42, 168, 320));
+    const marqH = Math.round(topH * .72);
+    const marq = {
+      x: Math.round((W - marqW) / 2),
+      y: Math.round((topH - marqH) / 2),
+      w: marqW,
+      h: marqH
+    };
+
+    // Champ d'étoiles scintillantes au fond de la vitrine transparente.
+    let starSeed = 202742;
+    const nextRand = () => ((starSeed = (starSeed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const starColors = ['#ffffff', '#e4f6ff', '#ffd8f6', '#d8d4ff', '#fff2c8'];
+    const starCount = compact ? 32 : 44;
+    const starPadX = Math.max(10, Math.round(back.width * .04));
+    const starPadTop = Math.max(10, Math.round(back.height * .06));
+    const starSpanX = Math.max(20, back.width - starPadX * 2);
+    const starSpanY = Math.max(20, floorBackY - back.y - starPadTop - 8);
+    const stars = Array.from({ length: starCount }, (_, i) => {
+      const glint = i < (compact ? 8 : 12);
+      return {
+        x: Math.round(back.x + starPadX + nextRand() * starSpanX),
+        y: Math.round(back.y + starPadTop + nextRand() * starSpanY),
+        r: glint ? (3.2 + nextRand() * 2.6) * unit : .9 + nextRand() * 1.0,
+        color: starColors[Math.floor(nextRand() * starColors.length)],
+        speed: 1.5 + nextRand() * 2.3,
+        phase: nextRand() * Math.PI * 2,
+        glint
+      };
+    });
+
     return {
-      W, H, compact, sideW, topH, deckH, win, back, vp,
+      W, H, compact, sideW, topH, deckH, win, back, vp, marq, stars,
       floorH, floorBackY, floorFrontY, targetFloorY,
       railY, railLeft, railRight,
       unit, clawScale, gripOffset, homeX, homeY,
@@ -626,11 +657,8 @@
     ctx.lineWidth = 1.25;
     ctx.stroke();
 
-    // 4. Fronton lumineux « 2027 » intégré à la poutre supérieure.
-    const marqW = Math.round(clamp(win.width * .42, 168, 320));
-    const marqH = Math.round(topH * .72);
-    const marqX = Math.round((W - marqW) / 2);
-    const marqY = Math.round((topH - marqH) / 2);
+    // 4. Fronton lumineux « 2027 » intégré à la poutre supérieure (étoiles dessinées dynamiquement).
+    const { x: marqX, y: marqY, w: marqW, h: marqH } = layout.marq;
     box(ctx, marqX - 3, marqY - 3, marqW + 6, marqH + 6, 12,
       linear(ctx, marqX, marqY, marqX + marqW, marqY + marqH, ['#2e2740', '#9f88c9', '#d27fad', '#c9986a', '#5f9a94', '#7e76c4', '#262138']), '#0c0a16', 1.4);
     box(ctx, marqX, marqY, marqW, marqH, 9,
@@ -658,8 +686,6 @@
     ctx.shadowBlur = 14;
     ctx.fillText('2027', W * .5, marqY + marqH * .53);
     ctx.shadowBlur = 0;
-    star(ctx, marqX + 26, marqY + marqH * .5, 6.2, '#e8c4f4');
-    star(ctx, marqX + marqW - 26, marqY + marqH * .5, 6.2, '#b6eee5');
 
     // 5. Baie trapézoïdale 2.5D encastrée sur le plateau incliné (alignée avec .npv-console).
     const bayW = Math.min(win.width - 24, compact ? 360 : 464);
@@ -1322,14 +1348,86 @@
     }
   }
 
+  // Fait scintiller un champ d'étoiles fines et d'éclats en croix au fond de la vitrine transparente.
+  function paintShowcaseStars(ctx, layout, parallax, timeSec, isReducedMotion) {
+    if (isReducedMotion || !layout.stars?.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const dx = -parallax.x * .85;
+    const dy = -parallax.y * .45;
+
+    for (const s of layout.stars) {
+      const sx = s.x + dx;
+      const sy = s.y + dy;
+      const w = .5 + .5 * Math.sin(timeSec * s.speed + s.phase);
+      if (s.glint) {
+        const f = Math.pow(w, 3);
+        if (f < .08) continue;
+        const haloR = s.r * (1.2 + .5 * f);
+        ctx.globalAlpha = .16 + .84 * f;
+        ellipse(ctx, sx, sy, haloR, haloR, radial(ctx, sx, sy, haloR, [s.color, s.color + '44', s.color + '00']));
+        star(ctx, sx, sy, s.r * (.55 + .65 * f), s.color);
+        ellipse(ctx, sx, sy, 1.15, 1.15, '#ffffff');
+      } else {
+        const a = .15 + .85 * Math.pow(w, 1.8);
+        ctx.globalAlpha = a * .32;
+        ellipse(ctx, sx, sy, s.r * 2.4, s.r * 2.4, radial(ctx, sx, sy, s.r * 2.4, [s.color, s.color + '00']));
+        ctx.globalAlpha = a;
+        ellipse(ctx, sx, sy, s.r * (.75 + .45 * w), s.r * (.75 + .45 * w), s.color);
+      }
+    }
+    ctx.restore();
+  }
+
+  // Fait scintiller les 4 étoiles décoratives encadrant le fronton « 2027 ».
+  function paintMarqueeStars(ctx, layout, timeSec, isReducedMotion) {
+    const { marq } = layout;
+    if (!marq) return;
+    const cy = marq.y + marq.h * .5;
+    const items = [
+      { x: marq.x + 28, y: cy, baseR: 6.8, color: '#f3d0fb', halo: '#e89ef4', speed: 2.5, phase: 0 },
+      { x: marq.x + marq.w - 28, y: cy, baseR: 6.8, color: '#c4f6ee', halo: '#7ee6dc', speed: 2.7, phase: 2.1 }
+    ];
+    if (marq.w >= 200) {
+      items.push(
+        { x: marq.x + 13, y: cy - marq.h * .16, baseR: 3.4, color: '#ffebb0', halo: '#ffd87a', speed: 3.4, phase: 1.1 },
+        { x: marq.x + marq.w - 13, y: cy + marq.h * .16, baseR: 3.4, color: '#ffebb0', halo: '#ffd87a', speed: 3.1, phase: 3.6 }
+      );
+    }
+
+    ctx.save();
+    for (const s of items) {
+      const pulse = isReducedMotion ? .85 : Math.pow(.5 + .5 * Math.sin(timeSec * s.speed + s.phase), 1.6);
+      const scale = isReducedMotion ? 1 : .78 + .42 * pulse;
+      const haloR = s.baseR * (1.8 + .9 * pulse);
+
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = .26 + .48 * pulse;
+      ellipse(ctx, s.x, s.y, haloR, haloR, radial(ctx, s.x, s.y, haloR, [s.halo, s.halo + '44', s.halo + '00']));
+      ctx.restore();
+
+      ctx.globalAlpha = isReducedMotion ? .95 : .45 + .55 * pulse;
+      star(ctx, s.x, s.y, s.baseR * scale, s.color);
+      if (pulse > .45) {
+        ctx.globalAlpha = (pulse - .45) / .55;
+        ellipse(ctx, s.x, s.y, s.baseR * .24, s.baseR * .24, '#ffffff');
+      }
+    }
+    ctx.restore();
+  }
+
   // Compose une image complète du canvas 2.5D dans l'ordre Z exact :
-  // châssis → rangée arrière → ombre portée pince → passe arrière pince → cibles → capsule saisie → passe avant pince → premier plan → vitre.
-  function drawScene(ctx, cabinet, frame, clawSprites, layout, parallax = { x: 0, y: 0 }) {
+  // châssis → étoiles vitrine → rangée arrière → ombre portée pince → passe arrière pince → cibles → capsule saisie → passe avant pince → premier plan → vitre → étoiles fronton.
+  function drawScene(ctx, cabinet, frame, clawSprites, layout, parallax = { x: 0, y: 0 }, timeSec = 0, isReducedMotion = false) {
     const { W, H, win, gripOffset, targetFloorY, homeY, unit, pileBack, targets, pileFront } = layout;
     ctx.clearRect(0, 0, W, H);
     ctx.drawImage(cabinet, 0, 0, W, H);
     ctx.save();
     insideGlass(ctx, win);
+
+    // 0. Étoiles scintillantes au fond de la vitrine transparente.
+    paintShowcaseStars(ctx, layout, parallax, timeSec, isReducedMotion);
 
     // 1. Rangée arrière (profondeur lointaine avec léger voile atmosphérique et parallaxe inverse).
     for (const capsule of pileBack) {
@@ -1389,6 +1487,7 @@
     }
     paintGlassReflection(ctx, layout, parallax);
     ctx.restore();
+    paintMarqueeStars(ctx, layout, timeSec, isReducedMotion);
   }
 
   // Courbe d'accélération/décélération douce (smoothstep cubique) entre deux instants.
@@ -1438,6 +1537,7 @@
     const cabinet = document.createElement('canvas');
     const cabinetCtx = cabinet.getContext('2d');
     const clawPhoto = root.querySelector('img.npv-claw-deco');
+    const motionQuery = matchMedia('(prefers-reduced-motion: reduce)');
     let clawSprites = null;
     let layout = computeLayout(1000, 650);
     let positionRatio = .5;
@@ -1446,7 +1546,9 @@
     let targetPy = 0;
     let curPx = 0;
     let curPy = 0;
-    let parallaxRaf = 0;
+    let ambientRaf = 0;
+    let isPlaying = false;
+    let lastTimeSec = 0;
 
     function currentX() {
       const minX = layout.targets[0].x;
@@ -1458,31 +1560,48 @@
       return { x: currentX(), y: layout.homeY, open: clawSpec.openRest, target: -1, held: false, split: 0 };
     }
 
-    function draw() {
+    function stepParallaxValues() {
+      if (Math.abs(targetPx - curPx) < .002 && Math.abs(targetPy - curPy) < .002) {
+        curPx = targetPx;
+        curPy = targetPy;
+        return;
+      }
+      curPx += (targetPx - curPx) * .12;
+      curPy += (targetPy - curPy) * .12;
+    }
+
+    function draw(nowMs) {
+      if (nowMs !== undefined) lastTimeSec = nowMs / 1000;
       if (ctx && cabinetCtx) {
         drawScene(ctx, cabinet, frame, clawSprites, layout, {
           x: curPx * 11 * layout.unit,
           y: curPy * 5 * layout.unit
-        });
+        }, lastTimeSec, motionQuery.matches);
       }
     }
 
-    function stepParallax() {
-      curPx += (targetPx - curPx) * .12;
-      curPy += (targetPy - curPy) * .12;
-      draw();
-      if (Math.abs(targetPx - curPx) < .002 && Math.abs(targetPy - curPy) < .002) {
-        curPx = targetPx;
-        curPy = targetPy;
-        parallaxRaf = 0;
+    function shouldAnimateAmbient() {
+      return root.dataset.screen === 'game' && !document.hidden && !motionQuery.matches && !isPlaying;
+    }
+
+    function ambientTick(now) {
+      ambientRaf = 0;
+      if (!shouldAnimateAmbient()) return;
+      stepParallaxValues();
+      draw(now);
+      ambientRaf = requestAnimationFrame(ambientTick);
+    }
+
+    function syncAmbient() {
+      if (shouldAnimateAmbient()) {
+        if (!ambientRaf) ambientRaf = requestAnimationFrame(ambientTick);
+      } else {
+        if (ambientRaf) {
+          cancelAnimationFrame(ambientRaf);
+          ambientRaf = 0;
+        }
         draw();
-        return;
       }
-      parallaxRaf = requestAnimationFrame(stepParallax);
-    }
-
-    function kickParallax() {
-      if (!parallaxRaf) parallaxRaf = requestAnimationFrame(stepParallax);
     }
 
     function loadClawSprites() {
@@ -1509,6 +1628,7 @@
       paintCabinet(cabinetCtx, layout);
       frame = idleFrame();
       draw();
+      syncAmbient();
     }
 
     if (ctx && cabinetCtx) {
@@ -1524,24 +1644,28 @@
       observer.observe(canvas.parentElement || canvas);
 
       root.addEventListener('pointermove', (e) => {
-        if (e.pointerType === 'touch' || reducedMotion.matches || !gameStarted) return;
+        if (e.pointerType === 'touch' || motionQuery.matches || !gameStarted) return;
         const rect = root.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
         targetPx = clamp(((e.clientX - rect.left) / rect.width) * 2 - 1, -1, 1);
         targetPy = clamp(((e.clientY - rect.top) / rect.height) * 2 - 1, -1, 1);
-        kickParallax();
+        syncAmbient();
       });
 
       root.addEventListener('pointerleave', () => {
         if (!targetPx && !targetPy) return;
         targetPx = 0;
         targetPy = 0;
-        kickParallax();
+        syncAmbient();
       });
+
+      document.addEventListener('visibilitychange', syncAmbient);
+      motionQuery.addEventListener?.('change', syncAmbient);
     }
 
     return {
       resize,
+      syncAmbient,
       // Replace la pince au centre en position de repos après la fermeture de la modale.
       reset() {
         positionRatio = .5;
@@ -1573,6 +1697,12 @@
           return Promise.resolve();
         }
 
+        isPlaying = true;
+        if (ambientRaf) {
+          cancelAnimationFrame(ambientRaf);
+          ambientRaf = 0;
+        }
+
         return new Promise((resolve) => {
           let startedAt;
           let previousTime = 0;
@@ -1581,13 +1711,16 @@
             const time = Math.min(now - startedAt, timeline.revealed);
             if (previousTime < timeline.caught && time >= timeline.caught) onCatch();
             if (previousTime < timeline.centered && time >= timeline.centered) onOpen();
+            stepParallaxValues();
             frame = frameAt(time, target, startX, layout);
-            draw();
+            draw(now);
             previousTime = time;
             if (time < timeline.revealed) {
               requestAnimationFrame(tick);
             } else {
               positionRatio = .5;
+              isPlaying = false;
+              syncAmbient();
               resolve();
             }
           }
@@ -1996,6 +2129,7 @@
     gameStarted = true;
     starting = false;
     machine.resize();
+    machine.syncAmbient();
     catchButton.focus({ preventScroll: true });
   }
 
